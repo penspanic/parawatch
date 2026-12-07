@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.3.41 (2026-12-07)
 
 - A file dropped on an answer is now copied into the shared folder's `attachments` folder the moment it is dropped, and the copy is what the answer carries. Before, the answer kept the file where it was: a macOS screenshot thumbnail dropped from the corner of the screen lives in a temporary folder the system clears right after, so the picture was gone on every machine, and a file from a folder the other machines lack never reached them. A file already in the shared folder is attached as it is.
 
