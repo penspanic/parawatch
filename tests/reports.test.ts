@@ -65,6 +65,46 @@ describe("GitHub read by a process that cannot run gh", () => {
     const signedOut: GhRunner = async () => JSON.stringify({ hosts: { "github.com": [{ state: "failure" }] } });
     const c = await syncGithub({ state: fold(readEvents()), gh: signedOut, force: true });
     expect(c.error).toBe("gh is not signed in");
+    expect(c.unreachable).toBeUndefined();
+    expect(githubFailing(c)).toBe(true);
+  });
+
+  it("says GitHub could not be reached when offline, and waits before calling it a failure", async () => {
+    // what `gh auth status --json hosts` prints with the network down: exit 0, the account in "error"
+    const offline: GhRunner = async () =>
+      JSON.stringify({ hosts: { "github.com": [{ state: "error", error: 'Get "https://api.github.com/": dial tcp: lookup api.github.com: no such host', active: true, host: "github.com", login: "me" }] } });
+    const state = () => fold(readEvents());
+    await syncGithub({ state: state(), gh: ok });
+    const file = path.join(homeDir(), "github.json");
+    const good = JSON.parse(fs.readFileSync(file, "utf8"));
+    good.fetchedAt = new Date(Date.now() - 30 * 60_000).toISOString();
+    fs.writeFileSync(file, JSON.stringify(good));
+    const first = await syncGithub({ state: state(), gh: offline, force: true });
+    expect(first.error).toMatch(/^could not reach github\.com: .*no such host/);
+    expect(first).toMatchObject({ unreachable: true, hosts: ["github.com"], failingSince: first.failedAt });
+    // a laptop asleep for a few minutes: no warning yet
+    expect(githubFailing(first)).toBe(false);
+    expect(snapshot().github?.failing).toBeUndefined();
+    // still failing a quarter of an hour later: now it is news, shown as unreachable
+    const cache = JSON.parse(fs.readFileSync(file, "utf8"));
+    cache.failingSince = new Date(Date.parse(cache.failedAt) - 16 * 60_000).toISOString();
+    fs.writeFileSync(file, JSON.stringify(cache));
+    const later = await syncGithub({ state: state(), gh: offline, force: true });
+    expect(later.failingSince).toBe(cache.failingSince);
+    expect(githubFailing(later)).toBe(true);
+    expect(snapshot().github).toMatchObject({ failing: true, unreachable: true });
+    // a timeout is unreachable too; a bad token is not
+    const timeout: GhRunner = async () => JSON.stringify({ hosts: { "github.com": [{ state: "timeout" }] } });
+    expect((await syncGithub({ state: state(), gh: timeout, force: true })).unreachable).toBe(true);
+    const badToken: GhRunner = async () => JSON.stringify({ hosts: { "github.com": [{ state: "error", error: "HTTP 401: Bad credentials (https://api.github.com/)" }] } });
+    const bad = await syncGithub({ state: state(), gh: badToken, force: true });
+    expect(bad.error).toBe("gh is not signed in");
+    expect(bad.unreachable).toBeUndefined();
+    // back online: the failure clears
+    const back = await syncGithub({ state: state(), gh: ok, force: true });
+    expect(back.failedAt).toBeUndefined();
+    expect(back.unreachable).toBeUndefined();
+    expect(githubFailing(back)).toBe(false);
   });
 
   it("looks for gh where it is usually installed, or where config.json says", () => {

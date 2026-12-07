@@ -369,6 +369,8 @@ export interface GithubInfo {
   /** which process failed, e.g. "the desktop app" */
   failedBy?: string;
   failedAt?: string;
+  /** the network or GitHub did not answer (offline, asleep): gh is still signed in */
+  unreachable?: boolean;
 }
 
 /** A running `parawatch wait`: an answer that matches it is delivered at once. */

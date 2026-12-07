@@ -715,11 +715,19 @@ export class Panel {
     const g = s?.github;
     if (g?.enabled && g.failing) {
       // pull request news stops for every agent until some reader gets through again
-      const e = el("div", "pw-error", undefined, h);
-      el("div", "pw-error-title", "GitHub is not being read", e);
       const since = g.fetchedAt ? `since ${new Date(g.fetchedAt).toLocaleString()}` : "yet";
-      el("div", "pw-error-text", `No pull request news ${since}. ${g.failedBy ? `${g.failedBy[0]!.toUpperCase()}${g.failedBy.slice(1)}` : "A reader"} failed: ${g.error ?? "unknown error"}.`, e);
-      el("div", "pw-error-hint", "Run parawatch doctor in a terminal. If gh is installed somewhere unusual, set github.cli in config.json.", e);
+      if (g.unreachable) {
+        // offline or asleep: nothing to fix in parawatch, and it recovers on its own
+        const e = el("div", "pw-error is-offline", undefined, h);
+        el("div", "pw-error-title", "GitHub could not be reached", e);
+        el("div", "pw-error-text", `No pull request news ${since}. ${g.error ?? "The network did not answer"}.`, e);
+        el("div", "pw-error-hint", "Check this machine's network. GitHub is read again on its own once it answers.", e);
+      } else {
+        const e = el("div", "pw-error", undefined, h);
+        el("div", "pw-error-title", "GitHub is not being read", e);
+        el("div", "pw-error-text", `No pull request news ${since}. ${g.failedBy ? `${g.failedBy[0]!.toUpperCase()}${g.failedBy.slice(1)}` : "A reader"} failed: ${g.error ?? "unknown error"}.`, e);
+        el("div", "pw-error-hint", "Run parawatch doctor in a terminal. If gh is installed somewhere unusual, set github.cli in config.json.", e);
+      }
     }
     if (this.error) {
       const e = el("div", "pw-error", undefined, h);

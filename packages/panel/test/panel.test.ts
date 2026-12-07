@@ -308,6 +308,14 @@ describe("panel", () => {
     expect(root.querySelector(".pw-error-text")?.textContent).toContain("The desktop app failed: gh not found");
   });
 
+  it("GitHub out of reach is told apart from a signed-out gh", () => {
+    mount(snapshot({ github: { enabled: true, failing: true, unreachable: true, fetchedAt: ago(70), failedBy: "the desktop app", error: "could not reach github.com: no such host" } } as Partial<Snapshot>));
+    expect(root.querySelector(".pw-error")?.classList.contains("is-offline")).toBe(true);
+    expect(root.querySelector(".pw-error-title")?.textContent).toBe("GitHub could not be reached");
+    expect(root.querySelector(".pw-error-text")?.textContent).toContain("could not reach github.com");
+    expect(root.querySelector(".pw-error-text")?.textContent).not.toContain("signed in");
+  });
+
   it("a fold the human closed stays closed across redraws", () => {
     const s = snapshot({ cards: [card({ id: "c1", title: "A?" })] });
     const p = mount(s);
