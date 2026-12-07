@@ -47,6 +47,8 @@ export interface Backend {
   saveAttachment(data: ArrayBuffer, ext: string): Promise<string>;
   /** Path of a file dropped from Finder, if the platform exposes it. */
   droppedPath(file: File): string | undefined;
+  /** Copy a dropped file where every machine can open it and return the copy's path. Hosts without it attach the original. */
+  keepDropped?(file: string): Promise<string>;
   /** The system's menu for a file, app or URL the card carries (open, show in Finder, copy path). */
   targetMenu?(target: string): void;
   /** The site's own icon (its favicon) as a URL the panel can put in <img>, if the host fetches them. */

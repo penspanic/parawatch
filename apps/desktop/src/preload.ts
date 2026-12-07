@@ -41,6 +41,7 @@ const api = {
   targetMenu: (target: string) => ipcRenderer.invoke("pw:target-menu", target),
   saveAttachment: (data: ArrayBuffer, ext: string) => ipcRenderer.invoke("pw:save-attachment", data, ext),
   droppedPath: (file: File) => webUtils.getPathForFile(file) || undefined,
+  keepDropped: (file: string) => ipcRenderer.invoke("pw:keep-dropped", file) as Promise<string>,
   chatOpen: (id: string) => ipcRenderer.invoke("pw:chat-open", id) as Promise<ChatState>,
   chatClose: (id: string) => ipcRenderer.invoke("pw:chat-close", id) as Promise<void>,
   chatSend: (id: string, text: string) => ipcRenderer.invoke("pw:chat-send", id, text) as Promise<void>,

@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- A file dropped on an answer is now copied into the shared folder's `attachments` folder the moment it is dropped, and the copy is what the answer carries. Before, the answer kept the file where it was: a macOS screenshot thumbnail dropped from the corner of the screen lives in a temporary folder the system clears right after, so the picture was gone on every machine, and a file from a folder the other machines lack never reached them. A file already in the shared folder is attached as it is.
+
 ## 0.3.40 (2026-12-07)
 
 - A file outside the folders kept in step with your other machines can no longer be attached to a card. When other machines share the log, `ask`, `try`, `block`, `todo` and `edit --attach` refuse it and say where to copy it (the shared folder's `attachments` folder). Before, the card was opened and every other machine showed the file as "not on this machine yet", though it would never come. A named folder that nothing copies, such as each machine's own checkouts, is named with `parawatch sync root <name> <folder> --not-synced`: paths under it still map for projects and sessions, but its files cannot be attached, and a card that names one says it stays on its machine. Agents are told the same in the skill.

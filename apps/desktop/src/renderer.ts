@@ -56,6 +56,7 @@ const backend: Backend = {
   mediaUrl: (file: string) => call(api.mediaUrl(file) as Promise<string | undefined>),
   saveAttachment: (data: ArrayBuffer, ext: string) => call(api.saveAttachment(data, ext) as Promise<string>),
   droppedPath: (file: File) => api.droppedPath(file),
+  keepDropped: (file: string) => call(api.keepDropped(file) as Promise<string>),
   siteIcon: (site: string) => call(api.siteIcon(site)).catch(() => undefined),
   targetMenu: (target: string) => void call(api.targetMenu(target)).catch((err) => toast(plain(err).message)),
   chat: {
