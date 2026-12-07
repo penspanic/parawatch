@@ -2,11 +2,11 @@ import fs from "node:fs";
 import path from "node:path";
 import { UserError } from "./errors.js";
 import { buildMedia, parseAttach, type AttachSpec, type MediaFlags } from "./media.js";
-import { advance, appendEvent, deviceName, eventsDir, homeDir, isAfter, readCursor, readEvents, sharedDir, writeCursor, type Position } from "./store.js";
+import { advance, appendEvent, attachmentsDir, deviceName, eventsDir, homeDir, isAfter, readCursor, readEvents, sharedDir, writeCursor, type Position } from "./store.js";
 import { archivedSessions } from "./desktop.js";
 import { findId, fold, nextId, sessionTitle, type State } from "./state.js";
 import { collectRuns } from "./runs.js";
-import { pathMap } from "./sync.js";
+import { pathMap, unsyncedFiles } from "./sync.js";
 import { CARD_KINDS, HUMAN, PR_CHANGES, type Card, type CardEditInput, type CardKind, type Claim, type Listener, type PrChange, type PrRef, type PwEvent } from "./types.js";
 
 export { UserError, sessionTitle };
@@ -58,6 +58,20 @@ export function checkOpenTargets(xs: string[] | undefined): void {
 
 function absPaths(xs: string[] | undefined): string[] | undefined {
   return cleanList(xs)?.map(storedPath);
+}
+
+/**
+ * Refuse attachments the human's other machines could not open: a file outside the shared folder
+ * and the named roots kept in step stays on this machine, and the card would only say it is missing.
+ */
+function requireSynced(files: string[] | undefined): void {
+  const away = unsyncedFiles(files ?? []);
+  if (!away.length) return;
+  throw new UserError(
+    `${away.length === 1 ? "this file is" : "these files are"} outside the folders kept in step with your other machines, so they cannot be opened there:\n` +
+      away.map((f) => `  ${f}\n`).join("") +
+      `Copy ${away.length === 1 ? "it" : "them"} under ${attachmentsDir()} (or a folder named with \`parawatch sync root\` that a sync tool keeps in step) and attach the ${away.length === 1 ? "copy" : "copies"}.`,
+  );
 }
 
 /** `--attach` values as files with their captions, in order, empty ones left out. */
@@ -147,6 +161,7 @@ export function openCard(input: CardInput): Card {
   checkKind(input.kind);
   const since = input.since?.trim() ? parseWhen(input.since) : undefined;
   const specs = attachSpecs(input.attach);
+  requireSynced(absPaths(specs.map((x) => x.file)));
   const media = buildMedia(specs, input, options?.length ?? 0);
   let id = "";
   appendEvent((events) => {
@@ -277,7 +292,10 @@ export function editCard(id: string, set: CardEditInput & MediaFlags): Card {
               card.media?.options?.flatMap((o, i) => (o ? [`${o}=${i + 1}`] : [])),
             grid: set.grid === 0 ? undefined : grid ?? card.media?.grid,
           };
-    if (set.attach !== undefined) clean.attach = absPaths(specs.map((x) => x.file)) ?? cleared;
+    if (set.attach !== undefined) {
+      requireSynced(absPaths(specs.map((x) => x.file)));
+      clean.attach = absPaths(specs.map((x) => x.file)) ?? cleared;
+    }
     clean.media = buildMedia(specs, keep, card.options?.length ?? 0) ?? cleared;
   }
   if (!Object.keys(clean).length) throw new UserError("nothing to change");

@@ -285,6 +285,48 @@ describe("two machines", () => {
     });
   });
 
+  it("refuses to attach a file the other machines could not open", () => {
+    const work = path.join(root, "pc", "work");
+    const dev = path.join(root, "pc", "dev");
+    on("pc", () => {
+      setRoot("work", work);
+      // each machine has its own checkouts under dev: paths map, files do not travel
+      setRoot("dev", dev, undefined, { notSynced: true });
+      addProject("spill", [path.join(dev, "spill")]);
+    });
+    on("mac", () => {
+      setRoot("work", path.join(root, "mac", "work"));
+      setRoot("dev", path.join(root, "mac", "dev"), undefined, { notSynced: true });
+    });
+    both();
+    on("pc", () => {
+      expect(readDevice("pc")).toMatchObject({ roots: { work }, paths: { dev } });
+      expect(() => openCard({ kind: "try", project: "spill", title: "Look", attach: [`Clip=${path.join(dev, "spill", "a.mp4")}`] })).toThrow(/outside the folders kept in step[\s\S]*a\.mp4[\s\S]*attachments/);
+      expect(() => openCard({ kind: "try", project: "spill", title: "Look", attach: ["E:\\elsewhere\\b.png"] })).toThrow(/outside the folders kept in step/);
+      // the shared folder, a root kept in step and a URL are fine
+      const c = openCard({ kind: "try", project: "spill", title: "Look", attach: [path.join(shared("pc"), "attachments", "a.png"), path.join(work, "b.png"), "https://example.com/c.png"] });
+      expect(() => editCard(c.id, { attach: [path.join(dev, "spill", "a.mp4")] })).toThrow(/outside the folders kept in step/);
+      // a link to a file is not attached: what to open may stay on the machine
+      openCard({ kind: "try", project: "spill", title: "Run it", open: [path.join(dev, "spill", "run.cmd")] });
+    });
+    on("mac", () => {
+      // the project folder still maps through dev
+      expect(readState().projects.get("spill")!.paths).toEqual([path.join(root, "mac", "dev", "spill")]);
+    });
+    both();
+    on("mac", () => {
+      const c = snapshot().cards.find((x) => x.title === "Run it")!;
+      expect(c.away).toEqual([path.join(root, "mac", "dev", "spill", "run.cmd")]);
+    });
+  });
+
+  it("a machine alone attaches anything", () => {
+    on("pc", () => {
+      setRoot("dev", path.join(root, "pc", "dev"), undefined, { notSynced: true });
+      expect(openCard({ kind: "try", project: "spill", title: "Look", attach: [path.join(root, "pc", "dev", "a.png")] }).attach).toHaveLength(1);
+    });
+  });
+
   it("maps the preview file, opened or edited on the other machine, when reading", () => {
     const body = path.join(root, "pc", "work", "spill", "pr-body.md");
     on("pc", () => {

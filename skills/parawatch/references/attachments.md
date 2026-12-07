@@ -61,4 +61,4 @@ After opening a card with two or more pictures and no captions, the command prin
 
 ## Where the files live
 
-Attach with absolute paths under your home folder or the shared folder (or a folder named with `parawatch sync root`), so the human's other machines can open them. Short videos are fine; the panel plays them in place.
+Attach with absolute paths. When other machines share the log, the file must be in the shared folder (its `attachments` folder is a good place) or a folder named with `parawatch sync root` that a sync tool keeps in step; anything else is refused, since the human's other machines could not open it. Short videos are fine; the panel plays them in place.
