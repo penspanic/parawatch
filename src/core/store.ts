@@ -3,6 +3,7 @@ import os from "node:os";
 import path from "node:path";
 import { UserError } from "./errors.js";
 import { mergeLogs, parseEventLines, stampFor } from "./log.js";
+import { insidePath } from "./paths.js";
 import { STORE_FORMAT, type EventBody, type PwEvent } from "./types.js";
 
 export { mergeLogs, parseEventLines };
@@ -123,6 +124,24 @@ export function eventFiles(): EventFile[] {
 /** Where pasted attachments go: inside the shared folder when there is one, so every machine has them. */
 export function attachmentsDir(): string {
   return path.join(sharedDir() ?? homeDir(), "attachments");
+}
+
+/**
+ * Keep a file the human dropped on an answer: copy it under `attachmentsDir()` and return the
+ * copy's path, unless it already sits in the folder that holds the attachments. The original may
+ * be a temporary file the system deletes right after the drop (a macOS screenshot thumbnail lives
+ * in a temporary folder), or sit in a folder the other machines do not have.
+ */
+export function keepAttachment(file: string): Promise<string> {
+  const src = path.resolve(file);
+  if (insidePath(src, sharedDir() ?? homeDir())) return Promise.resolve(src);
+  const dir = attachmentsDir();
+  const stamp = new Date().toISOString().replace(/[:.]/g, "-");
+  const dest = path.join(dir, `${stamp}-${path.basename(src)}`);
+  return fs.promises
+    .mkdir(dir, { recursive: true })
+    .then(() => fs.promises.cp(src, dest, { recursive: true, errorOnExist: true, force: false }))
+    .then(() => dest);
 }
 
 function ensureDir(dir: string): void {

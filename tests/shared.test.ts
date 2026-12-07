@@ -6,7 +6,7 @@ import { addProject, editCard, answerCard, claimSession, closeCard, hideRun, unh
 import { snapshot } from "../src/core/snapshot.js";
 import { collectRuns, otherRuns, shareRuns, SHARED_RUNS_GONE_MS } from "../src/core/runs.js";
 import type { Run } from "../src/core/types.js";
-import { eventFiles, eventsPath, readCursor, readEvents, writeCursor } from "../src/core/store.js";
+import { eventFiles, eventsPath, keepAttachment, readCursor, readEvents, writeCursor } from "../src/core/store.js";
 import { findConflicts, mapPath, readDevice, setRoot, setupSync, syncStatus, type DeviceInfo } from "../src/core/sync.js";
 import { readSyncthingGui } from "../src/core/syncthing.js";
 import { dropReported } from "../src/core/github.js";
@@ -325,6 +325,28 @@ describe("two machines", () => {
       setRoot("dev", path.join(root, "pc", "dev"), undefined, { notSynced: true });
       expect(openCard({ kind: "try", project: "spill", title: "Look", attach: [path.join(root, "pc", "dev", "a.png")] }).attach).toHaveLength(1);
     });
+  });
+
+  it("keeps a dropped file by copying it into the shared folder, so it opens after the original is gone", async () => {
+    // a screenshot thumbnail dropped on an answer: its file sits in a temporary folder the system clears
+    const tmp = path.join(root, "pc", "tmp", "Screenshot 1.png");
+    fs.mkdirSync(path.dirname(tmp), { recursive: true });
+    fs.writeFileSync(tmp, "png");
+    const kept = await on("pc", () => keepAttachment(tmp));
+    fs.rmSync(tmp);
+    expect(path.dirname(kept)).toBe(path.join(shared("pc"), "attachments"));
+    expect(path.basename(kept)).toMatch(/-Screenshot 1\.png$/);
+    expect(fs.readFileSync(kept, "utf8")).toBe("png");
+    // the copy travels: the other machine opens it from its own shared folder
+    on("pc", () => openCard({ kind: "decide", project: "spill", title: "Which?" }));
+    on("pc", () => answerCard("pc-c1", { attach: [kept] }));
+    both();
+    on("mac", () => {
+      const file = readState().cards.get("pc-c1")!.answers[0]!.attach![0]!;
+      expect(fs.readFileSync(file, "utf8")).toBe("png");
+    });
+    // a file already in the shared folder is attached as it is
+    expect(await on("pc", () => keepAttachment(kept))).toBe(kept);
   });
 
   it("maps the preview file, opened or edited on the other machine, when reading", () => {

@@ -16,7 +16,7 @@ import { markThreadRead, syncGithub } from "../../../src/core/github.js";
 import { desktopPidPath } from "../../../src/core/integrate.js";
 import { allowedSite, siteForPr } from "../../../src/core/sites.js";
 import { snapshot as takeSnapshot } from "../../../src/core/snapshot.js";
-import { appendEvent, attachmentsDir, deviceName, homeDir, sharedDir } from "../../../src/core/store.js";
+import { appendEvent, attachmentsDir, deviceName, homeDir, keepAttachment, sharedDir } from "../../../src/core/store.js";
 import { asksFor, decideDeploy } from "../../../src/core/deploys.js";
 import { readDevice, syncStatus, touchDevice } from "../../../src/core/sync.js";
 import { RelayMirror, relayConfig, takeMirrorLock } from "../../../src/core/relay.js";
@@ -1012,6 +1012,7 @@ function registerIpc(): void {
     await fs.promises.writeFile(file, new Uint8Array(data));
     return file;
   });
+  ipcMain.handle("pw:keep-dropped", (_e, file: string) => keepAttachment(String(file)));
 }
 
 // ------------------------------------------------------------------ lifecycle

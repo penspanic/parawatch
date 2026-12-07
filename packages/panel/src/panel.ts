@@ -1491,7 +1491,18 @@ export class Panel {
       const files = Array.from(e.dataTransfer?.files ?? []);
       if (!files.length) return;
       e.preventDefault();
-      for (const f of files) add(this.backend.droppedPath(f));
+      for (const f of files) {
+        const p = this.backend.droppedPath(f);
+        if (!p || !this.backend.keepDropped) {
+          add(p);
+          continue;
+        }
+        // copy at once: a screenshot thumbnail's file is gone soon after the drop
+        void this.backend
+          .keepDropped(p)
+          .then(add)
+          .catch((err) => this.host.notice(`Could not attach: ${String(err)}`));
+      }
     };
     sync();
   }
