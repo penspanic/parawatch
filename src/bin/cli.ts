@@ -649,7 +649,7 @@ pr.command("event <pr> <change>")
 function githubNote(): string | undefined {
   if (!githubConfig().enabled) return "GitHub is turned off in config.json.\n";
   const c = readCache();
-  if (c.hosts && !c.hosts.length) return "GitHub: gh is not installed or not signed in (gh auth login).\n";
+  if (c.hosts && !c.hosts.length && !c.unreachable) return "GitHub: gh is not installed or not signed in (gh auth login).\n";
   return undefined;
 }
 
@@ -760,7 +760,8 @@ program
     if (runs.length) out.push(runsTree(runs, v));
     const dim = (t: string) => (v.color ? `\x1b[2m${t}\x1b[0m` : t);
     const notes: string[] = [];
-    if (snap.github?.failing && snap.github.enabled) notes.push(`GitHub: not read since ${(snap.github.fetchedAt ?? "").replace("T", " ").slice(0, 16) || "ever"}; ${snap.github.failedBy ?? "a reader"} failed: ${snap.github.error}. Pull request news is not coming in; see parawatch doctor`);
+    if (snap.github?.failing && snap.github.enabled && snap.github.unreachable) notes.push(`GitHub: not read since ${(snap.github.fetchedAt ?? "").replace("T", " ").slice(0, 16) || "ever"}; ${snap.github.error}. It is read again once the network answers`);
+    else if (snap.github?.failing && snap.github.enabled) notes.push(`GitHub: not read since ${(snap.github.fetchedAt ?? "").replace("T", " ").slice(0, 16) || "ever"}; ${snap.github.failedBy ?? "a reader"} failed: ${snap.github.error}. Pull request news is not coming in; see parawatch doctor`);
     else if (snap.github?.error && snap.github.enabled) notes.push(`GitHub: ${snap.github.error}`);
     const skew = versionSkew(VERSION, runningDesktop()?.version);
     if (skew) notes.push(skew.text);

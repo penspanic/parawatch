@@ -6,7 +6,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { CLI_UPDATE, readClient, runningDesktop, versionSkew } from "./clients.js";
-import { ghCommand, ghHosts, githubConfig, githubFailing, readCache, runGh, type GhRunner } from "./github.js";
+import { ghAuth, ghCommand, githubConfig, githubFailing, readCache, runGh, type GhRunner } from "./github.js";
 import { initCommand, instructionState } from "./integrate.js";
 import { listeners } from "./ops.js";
 import { fold } from "./state.js";
@@ -144,8 +144,10 @@ export async function doctor(input: DoctorInput): Promise<Check[]> {
     if (!ghVersion) add("github", "off", "gh not found, so pull requests are not followed (nothing else needs it)", "install gh and run gh auth login");
     else {
       if (!input.gh && ghCommand() !== "gh") ghVersion += ` (${ghCommand()})`;
-      const hosts = await ghHosts(gh);
-      if (!hosts.length) add("github", "warn", `${ghVersion}, but not signed in`, "gh auth login");
+      const auth = await ghAuth(gh);
+      const hosts = auth.hosts;
+      if (!hosts.length && auth.unreachable) add("github", "warn", `${ghVersion}, ${auth.error}`, "check the network; parawatch reads GitHub again on its own once it answers");
+      else if (!hosts.length) add("github", "warn", `${ghVersion}, but not signed in`, "gh auth login");
       else {
         const c = readCache();
         const at = (t: string) => t.replace("T", " ").slice(0, 16);

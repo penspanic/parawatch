@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- A Mac that is offline or asleep no longer shows "GitHub is not being read … gh is not signed in". Offline, gh still reports the account, with the network error, and parawatch read that as signed out and showed the red warning at once, even for a few minutes of sleep. It now says GitHub could not be reached, with the cause, and only after it has stayed out of reach for 15 minutes, in a quieter box; a reader that could not reach it tries again after a minute instead of five, so news resumes soon after the Mac wakes. A signed-out or missing gh is still shown at once. `parawatch doctor` and `status` say the same.
+
 ## 0.3.39 (2026-11-28)
 
 - A picture or file that reaches this machine after its card was drawn now shows on the card. The card stayed as it was first drawn, saying the file was not here, until something else on it changed.

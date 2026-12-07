@@ -66,7 +66,7 @@ export function snapshot(opts: { sinceHours?: number; project?: string; closed?:
     inbox,
     deploys,
     news,
-    github: { enabled, fetchedAt: cache.fetchedAt, error: cache.error, failing: githubFailing(cache) || undefined, failedBy: cache.failedBy, failedAt: cache.failedAt },
+    github: { enabled, fetchedAt: cache.fetchedAt, error: cache.error, failing: githubFailing(cache) || undefined, failedBy: cache.failedBy, failedAt: cache.failedAt, unreachable: cache.unreachable },
     listeners: listeners(),
     devices: sharedDir() ? { me: deviceName(), others: eventFiles().map((f) => f.device).filter((d) => d !== deviceName()) } : undefined,
   };

@@ -110,6 +110,10 @@
   margin: 0 0 var(--pw-gap);
   background: color-mix(in srgb, var(--pw-bad) 8%, transparent);
 }
+.pw-error.is-offline {
+  border-color: var(--background-modifier-border);
+  background: var(--background-secondary);
+}
 .pw-error-title {
   font-weight: var(--font-semibold, 600);
 }

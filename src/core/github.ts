@@ -168,6 +168,10 @@ export interface GithubCache {
   /** when the last attempt failed entirely, and which process it was */
   failedAt?: string;
   failedBy?: string;
+  /** the first failed attempt since the last good reading */
+  failingSince?: string;
+  /** the last attempt failed because GitHub could not be reached (offline, asleep), not because gh is signed out */
+  unreachable?: boolean;
   /** hosts `gh` is signed in to; empty when `gh` is missing or signed out */
   hosts?: string[];
   prs: PrStatus[];
@@ -282,16 +286,33 @@ export const runGh: GhRunner = (args) =>
     });
   });
 
-/** Hosts `gh` is signed in to, or why there are none. */
-export async function ghAuth(gh: GhRunner = runGh): Promise<{ hosts: string[]; error?: string }> {
+/** An error that says the network or GitHub did not answer, not that the token is bad. */
+const NETWORK = /timeout|timed out|dial tcp|no such host|lookup |connection (refused|reset)|network is (unreachable|down)|could not resolve|EOF|TLS handshake|error connecting|proxyconnect|ENOTFOUND|ECONNREFUSED|ECONNRESET|ETIMEDOUT|EAI_AGAIN/i;
+
+export function networkError(text: string): boolean {
+  return NETWORK.test(text) && !/\b401\b|bad credentials/i.test(text);
+}
+
+/**
+ * Hosts `gh` is signed in to, or why there are none. Offline, `gh auth status` still exits 0 but
+ * marks the account "error" (or "timeout") with the network cause; that is not being signed out.
+ */
+export async function ghAuth(gh: GhRunner = runGh): Promise<{ hosts: string[]; error?: string; unreachable?: boolean }> {
   try {
-    const out = JSON.parse(await gh(["auth", "status", "--json", "hosts"])) as { hosts?: Record<string, { state?: string }[]> };
-    const hosts = Object.entries(out.hosts ?? {})
-      .filter(([, accounts]) => accounts.some((a) => a.state === "success"))
-      .map(([h]) => h);
-    return hosts.length ? { hosts } : { hosts, error: "gh is not signed in" };
+    const out = JSON.parse(await gh(["auth", "status", "--json", "hosts"])) as { hosts?: Record<string, { state?: string; error?: string }[]> };
+    const entries = Object.entries(out.hosts ?? {});
+    const hosts = entries.filter(([, accounts]) => accounts.some((a) => a.state === "success")).map(([h]) => h);
+    if (hosts.length) return { hosts };
+    for (const [host, accounts] of entries) {
+      const a = accounts.find((x) => x.state === "timeout" || (x.state === "error" && networkError(x.error ?? "")));
+      if (a) return { hosts, error: `could not reach ${host}: ${a.error ?? "timed out"}`, unreachable: true };
+    }
+    return { hosts, error: "gh is not signed in" };
   } catch (err) {
-    return { hosts: [], error: err instanceof GhMissing ? err.message : `gh is not installed or not signed in (${(err as Error).message})` };
+    if (err instanceof GhMissing) return { hosts: [], error: err.message };
+    const msg = (err as Error).message;
+    if (networkError(msg)) return { hosts: [], error: `could not reach GitHub: ${msg}`, unreachable: true };
+    return { hosts: [], error: `gh is not installed or not signed in (${msg})` };
   }
 }
 
@@ -724,9 +745,19 @@ export function resetGithubProcess(): void {
   ghFound = undefined;
 }
 
-/** A failed attempt newer than the last good reading: news is not coming in. */
+/** How long GitHub may stay unreachable before it is reported: a laptop asleep or a short drop is not news. */
+export const UNREACHABLE_GRACE_MS = 15 * 60_000;
+/** A process that could not reach GitHub tries again this soon, so news resumes right after a wake. */
+const UNREACHABLE_RETRY_MS = 60_000;
+
+/**
+ * A failed attempt newer than the last good reading: news is not coming in. A signed-out or missing
+ * gh counts at once; an unreachable GitHub only when attempts have failed for the grace period.
+ */
 export function githubFailing(c: GithubCache): boolean {
-  return !!c.failedAt && (!c.fetchedAt || c.failedAt > c.fetchedAt);
+  if (!c.failedAt || (c.fetchedAt && c.failedAt <= c.fetchedAt)) return false;
+  if (!c.unreachable) return true;
+  return Date.parse(c.failedAt) - Date.parse(c.failingSince ?? c.failedAt) >= UNREACHABLE_GRACE_MS;
 }
 
 function fetchingPath(): string {
@@ -770,7 +801,7 @@ export async function syncGithub(opts: SyncOptions): Promise<GithubCache> {
   const age = prev.fetchedAt ? Date.now() - Date.parse(prev.fetchedAt) : Infinity;
   if (!opts.force && age < cfg.intervalMinutes * 60_000) return prev;
   // this process failed lately: wait the interval before trying again, others may still read
-  if (!opts.force && Date.now() - failedHere < cfg.intervalMinutes * 60_000) return prev;
+  if (!opts.force && Date.now() - failedHere < (prev.unreachable ? Math.min(UNREACHABLE_RETRY_MS, cfg.intervalMinutes * 60_000) : cfg.intervalMinutes * 60_000)) return prev;
   if (!takeFetch()) return prev;
   const gh = opts.gh ?? runGh;
   const started = new Date().toISOString();
@@ -783,7 +814,8 @@ export async function syncGithub(opts: SyncOptions): Promise<GithubCache> {
         const latest = readCache();
         if (latest.fetchedAt && latest.fetchedAt > started) return latest; // someone else read it meanwhile
         // keep the last good reading and its time: a process whose gh works reads at once
-        const c: GithubCache = { ...latest, hosts: latest.hosts ?? [], error: auth.error, failedAt: started, failedBy: whoReads() };
+        const failingSince = latest.failedAt && (!latest.fetchedAt || latest.failedAt > latest.fetchedAt) ? (latest.failingSince ?? latest.failedAt) : started;
+        const c: GithubCache = { ...latest, hosts: latest.hosts ?? [], error: auth.error, failedAt: started, failedBy: whoReads(), failingSince, unreachable: auth.unreachable || undefined };
         writeCache(c);
         return c;
       });
