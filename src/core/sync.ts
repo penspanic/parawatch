@@ -41,8 +41,13 @@ export interface DeviceInfo {
   home: string;
   /** where this machine keeps the shared folder */
   shared: string;
-  /** other folders with a name, so the same place on another machine maps to here: `gdrive` */
+  /** other folders with a name that a sync tool or cloud drive keeps in step, so the same place on another machine maps to here: `gdrive` */
   roots?: Record<string, string>;
+  /**
+   * folders with a name that nothing keeps in step (each machine has its own checkouts under `dev`, say):
+   * paths under them map, for projects and sessions, but files there stay on their machine
+   */
+  paths?: Record<string, string>;
   version?: string;
   at: string;
 }
@@ -95,16 +100,19 @@ export function touchDevice(version?: string, opts: { force?: boolean; roots?: R
     home: os.homedir(),
     shared,
     roots: { ...(before?.host === hostPrint() ? before.roots : {}), ...(opts.roots ?? {}) },
+    paths: { ...(before?.host === hostPrint() ? before.paths : {}) },
     version: version ?? before?.version,
     at: new Date().toISOString(),
   };
   if (!Object.keys(me.roots!).length) delete me.roots;
+  if (!Object.keys(me.paths!).length) delete me.paths;
   const same =
     before &&
     before.host === me.host &&
     before.shared === me.shared &&
     before.version === me.version &&
     JSON.stringify(before.roots ?? {}) === JSON.stringify(me.roots ?? {}) &&
+    JSON.stringify(before.paths ?? {}) === JSON.stringify(me.paths ?? {}) &&
     Date.now() - Date.parse(before.at) < DEVICE_REFRESH_MS;
   if (same && !opts.force) return before;
   try {
@@ -151,8 +159,9 @@ export function mapPath(p: string, from: DeviceInfo | undefined, me: DeviceInfo 
   if (!from || !me || from.name === me.name || /^[a-z]+:\/\//i.test(p)) return p;
   const caseless = from.platform === "win32";
   const pairs: [string, string][] = [[from.shared, me.shared]];
-  for (const [k, v] of Object.entries(from.roots ?? {})) {
-    const mine = me.roots?.[k];
+  const mineByName = named(me);
+  for (const [k, v] of Object.entries(named(from))) {
+    const mine = mineByName[k];
     if (mine) pairs.push([v, mine]);
   }
   pairs.push([from.home, me.home]);
@@ -163,6 +172,22 @@ export function mapPath(p: string, from: DeviceInfo | undefined, me: DeviceInfo 
     if (rest && (!best || len > best.len)) best = { rest, root: mine, len };
   }
   return best ? joinOn(me.platform, best.root, best.rest) : p;
+}
+
+/** A machine's named folders, kept in step or not: either one maps paths. */
+function named(d: DeviceInfo): Record<string, string> {
+  return { ...(d.paths ?? {}), ...(d.roots ?? {}) };
+}
+
+/**
+ * Files on this machine another machine could not open: outside the shared folder and the named
+ * roots kept in step. Nothing when no other machine shares the log.
+ */
+export function unsyncedFiles(files: string[]): string[] {
+  const shared = sharedDir();
+  if (!shared || !readDevices(shared).some((d) => d.name !== deviceName())) return [];
+  const synced = syncedHere();
+  return files.filter((f) => !/^[a-z]+:\/\//i.test(f) && !synced(f));
 }
 
 /**
@@ -402,23 +427,36 @@ export function setupSync(input: SetupInput): SetupResult {
   });
 }
 
-/** Name a folder on this machine so paths under it map to the same name on other machines. */
 /** The folders this machine named for the others (`sync root`), by name. */
 export function namedRoots(): Record<string, string> {
   if (!sharedDir()) return {};
   return { ...(readDevice(deviceName())?.roots ?? {}) };
 }
 
-export function setRoot(name: string, folder: string | undefined, version?: string): DeviceInfo {
+/** The folders this machine named with `sync root --not-synced`: paths map, files stay. */
+export function namedPaths(): Record<string, string> {
+  if (!sharedDir()) return {};
+  return { ...(readDevice(deviceName())?.paths ?? {}) };
+}
+
+/**
+ * Name a folder on this machine so paths under it map to the same name on other machines. A folder
+ * nothing keeps in step is named with `notSynced`: its paths still map, but its files are not
+ * treated as reaching the other machines.
+ */
+export function setRoot(name: string, folder: string | undefined, version?: string, opts: { notSynced?: boolean } = {}): DeviceInfo {
   if (!sharedDir()) throw new UserError("this machine does not share its log yet: run `parawatch sync setup <folder>` first");
   if (!/^[a-z0-9][a-z0-9_-]{0,31}$/i.test(name) || name === "home" || name === "shared") throw new UserError(`root name "${name}" may use letters, digits, _ and -, and cannot be home or shared`);
   const before = readDevice(deviceName());
   const roots = { ...(before?.roots ?? {}) };
-  if (folder) roots[name] = path.resolve(expandHome(folder));
-  else delete roots[name];
+  const paths = { ...(before?.paths ?? {}) };
+  delete roots[name];
+  delete paths[name];
+  if (folder) (opts.notSynced ? paths : roots)[name] = path.resolve(expandHome(folder));
   const shared = sharedDir()!;
-  const me: DeviceInfo = { name: deviceName(), platform: process.platform, host: hostPrint(), home: os.homedir(), shared, roots, version: version ?? before?.version, at: new Date().toISOString() };
+  const me: DeviceInfo = { name: deviceName(), platform: process.platform, host: hostPrint(), home: os.homedir(), shared, roots, paths, version: version ?? before?.version, at: new Date().toISOString() };
   if (!Object.keys(roots).length) delete me.roots;
+  if (!Object.keys(paths).length) delete me.paths;
   fs.mkdirSync(devicesDir(shared), { recursive: true });
   fs.writeFileSync(path.join(devicesDir(shared), `${me.name}.json`), JSON.stringify(me, null, 2) + "\n");
   return me;

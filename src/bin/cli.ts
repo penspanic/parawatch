@@ -41,7 +41,7 @@ import { callingSubagent } from "../adapters/claudeCode.js";
 import { digest, digestText, localDate } from "../core/digest.js";
 import { everywhere, readConfig, readEvents, sharedDir, writeConfig } from "../core/store.js";
 import { followEvents } from "../core/follow.js";
-import { adapterNames, namedRoots, setRoot, setupSync, syncAdapter, syncStatus, touchDevice } from "../core/sync.js";
+import { adapterNames, namedPaths, namedRoots, setRoot, setupSync, syncAdapter, syncStatus, touchDevice } from "../core/sync.js";
 import { syncText } from "../core/format.js";
 import { RelayClient, RelayMirror, joinCode, newKey, readJoinCode, relayConfig, takeMirrorLock, type RelayConfig } from "../core/relay.js";
 import { createRelayServer } from "../relay/server.js";
@@ -909,14 +909,18 @@ sync
 sync
   .command("root [name] [folder]")
   .description("name a folder on this machine (a cloud drive, say) so paths under it open on the others; no folder removes it, no name lists them")
-  .action((name: string | undefined, folder: string | undefined) => {
+  .option("--not-synced", "nothing keeps this folder in step (each machine has its own checkouts, say): paths under it still map, but its files cannot be attached to cards")
+  .action((name: string | undefined, folder: string | undefined, o: { notSynced?: boolean }) => {
+    const list = (roots: Record<string, string>, paths: Record<string, string>) => {
+      const lines = [...Object.entries(roots).map(([k, v]) => `${k}  ${v}`), ...Object.entries(paths).map(([k, v]) => `${k}  ${v}  (not synced: paths map, files stay on this machine)`)];
+      return lines.length ? lines.join("\n") + "\n" : "No named folders. Name one: parawatch sync root <name> <folder>\n";
+    };
     if (!name) {
-      const roots = Object.entries(namedRoots());
-      process.stdout.write(roots.length ? roots.map(([k, v]) => `${k}  ${v}`).join("\n") + "\n" : "No named folders. Name one: parawatch sync root <name> <folder>\n");
+      process.stdout.write(list(namedRoots(), namedPaths()));
       return;
     }
-    const d = setRoot(name, folder, VERSION);
-    process.stdout.write(Object.entries(d.roots ?? {}).map(([k, v]) => `${k}  ${v}`).join("\n") + (d.roots ? "\n" : "No named folders.\n"));
+    const d = setRoot(name, folder, VERSION, { notSynced: o.notSynced });
+    process.stdout.write(list(d.roots ?? {}, d.paths ?? {}));
   });
 
 // ------------------------------------------------------------------ the relay
