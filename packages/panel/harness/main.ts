@@ -249,6 +249,7 @@ async function load(): Promise<Snapshot> {
     projects: real?.projects ?? [],
     cards: useReal ? real!.cards : cards.filter((c) => c.status !== "closed" || c.dismissed),
     runs: useReal ? real!.runs : fakeRuns,
+    repos: useReal ? real!.repos : ["github.com/example/tools"],
     prs: useReal
       ? real!.prs
       : [

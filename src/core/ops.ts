@@ -6,6 +6,7 @@ import { advance, appendEvent, attachmentsDir, deviceName, eventsDir, homeDir, i
 import { archivedSessions } from "./desktop.js";
 import { findId, fold, nextId, sessionTitle, type State } from "./state.js";
 import { collectRuns } from "./runs.js";
+import { projectRepo } from "./repos.js";
 import { pathMap, unsyncedFiles } from "./sync.js";
 import { CARD_KINDS, HUMAN, PR_CHANGES, type Card, type CardEditInput, type CardKind, type Claim, type Listener, type PrChange, type PrRef, type PwEvent } from "./types.js";
 
@@ -163,6 +164,7 @@ export function openCard(input: CardInput): Card {
   const specs = attachSpecs(input.attach);
   requireSynced(absPaths(specs.map((x) => x.file)));
   const media = buildMedia(specs, input, options?.length ?? 0);
+  const repo = projectRepo(readState(), input.project);
   let id = "";
   appendEvent((events) => {
     id = nextId(events, "c", idDevice());
@@ -183,6 +185,7 @@ export function openCard(input: CardInput): Card {
         media,
         open: absPaths(input.open),
         look: input.look?.trim() || undefined,
+        repo,
         from,
         session,
         since,

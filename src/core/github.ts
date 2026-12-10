@@ -7,6 +7,7 @@ import { execFile, execFileSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { UserError } from "./ops.js";
+import { originOf } from "./repos.js";
 import type { State } from "./state.js";
 import { appendLocked, deviceName, homeDir, withLock } from "./store.js";
 import { dropSeenDeploys, readDeploys } from "./deploys.js";
@@ -899,30 +900,7 @@ export async function syncGithub(opts: SyncOptions): Promise<GithubCache> {
 
 // ------------------------------------------------------------------ projects by repository
 
-/** `host/owner/repo` of a git remote URL (https, ssh or scp-like), lower case. */
-export function remoteRepo(url: string): string | undefined {
-  const m = /^(?:[a-z+]+:\/\/)?(?:[^@/\s]+@)?([^/:\s]+)[:/](?:\d+\/)?([^/\s]+\/[^/\s]+?)(?:\.git)?\/?$/i.exec(url.trim());
-  return m ? `${m[1]}/${m[2]}`.toLowerCase() : undefined;
-}
-
-/** The `origin` remote of a checkout, read from its git config (a worktree points at the main one's). */
-function originOf(dir: string): string | undefined {
-  try {
-    let git = path.join(dir, ".git");
-    if (fs.statSync(git).isFile()) {
-      const to = /^gitdir:\s*(.+)$/m.exec(fs.readFileSync(git, "utf8"))?.[1]?.trim();
-      if (!to) return undefined;
-      git = path.resolve(dir, to);
-      const common = path.join(git, "commondir");
-      if (fs.existsSync(common)) git = path.resolve(git, fs.readFileSync(common, "utf8").trim());
-    }
-    const config = fs.readFileSync(path.join(git, "config"), "utf8");
-    const url = /\[remote "origin"\][^[]*?\burl\s*=\s*(\S+)/.exec(config)?.[1];
-    return url ? remoteRepo(url) : undefined;
-  } catch {
-    return undefined;
-  }
-}
+export { remoteRepo } from "./repos.js";
 
 /** Registered projects by the repository their folders push to: `host/owner/repo` → project. */
 export function projectRepos(state: State): Map<string, string> {

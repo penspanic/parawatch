@@ -4,13 +4,14 @@ import os from "node:os";
 import path from "node:path";
 import { promisify } from "node:util";
 import { beforeEach, describe, expect, it } from "vitest";
-import { answerCard, claimSession, closeCard, commentCard, editCard, openCard, readInbox, storedPath, UserError, waitInbox } from "../src/core/ops.js";
+import { addProject, answerCard, claimSession, closeCard, commentCard, editCard, linkPr, openCard, readInbox, storedPath, UserError, waitInbox } from "../src/core/ops.js";
 import { codexThreadUrl, desktopSessionsDirs, desktopSessionUrl, findDesktopSession, inAppUrl, isCodexThread, resolveGoto, withRemote } from "../src/core/desktop.js";
 import type { Run } from "../src/core/types.js";
 import { attribute } from "../src/core/runs.js";
 import { recentlyClosed, snapshot } from "../src/core/snapshot.js";
 import { fold } from "../src/core/state.js";
 import { readEvents } from "../src/core/store.js";
+import { parsePrRef } from "../src/core/github.js";
 import { freshHome } from "./helpers.js";
 
 beforeEach(() => {
@@ -349,5 +350,30 @@ describe("a session's name and its work", () => {
     // a session of another machine is named there
     const [away] = withRemote([session({ device: "winpc", name: "Director", title: "x" })], dir);
     expect(away).toMatchObject({ name: "Director", title: "x" });
+  });
+});
+
+describe("the repository a card's numbers refer to", () => {
+  /** A folder that is a git checkout with this origin. */
+  const checkout = (dir: string, origin: string) => {
+    fs.mkdirSync(path.join(dir, ".git"), { recursive: true });
+    fs.writeFileSync(path.join(dir, ".git", "config"), `[core]\n\tbare = false\n[remote "origin"]\n\turl = ${origin}\n\tfetch = +refs/heads/*:refs/remotes/origin/*\n`);
+    return dir;
+  };
+
+  it("is stored when the card is opened, from the project's checkout, not its notes folder", () => {
+    const home = process.env.PARAWATCH_HOME!;
+    const notes = checkout(path.join(home, "vault"), "git@github.com:kim/vault.git");
+    const game = checkout(path.join(home, "game"), "https://github.com/Acme/Game.git");
+    addProject("game", [path.join(notes, "Game"), game]);
+    expect(openCard({ kind: "decide", project: "game", title: "Ship #12?" }).repo).toBe("github.com/acme/game");
+    expect(snapshot().repos).toEqual(["github.com/acme/game"]);
+  });
+
+  it("is filled in a snapshot for an older card, from a checkout here or the project's linked pull requests", () => {
+    ask();
+    expect(snapshot().cards[0]!.repo).toBeUndefined();
+    linkPr({ pr: parsePrRef("https://github.com/acme/demo/pull/7")!, project: "demo" });
+    expect(snapshot().cards[0]!.repo).toBe("github.com/acme/demo");
   });
 });

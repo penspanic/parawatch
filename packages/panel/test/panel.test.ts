@@ -709,3 +709,35 @@ describe("laying out a row of pictures and videos", () => {
     expect((r.firstElementChild as HTMLElement).style.width).not.toBe("");
   });
 });
+
+describe("issue and pull request numbers on a card", () => {
+  it("link in the title, the body and comments, and open in the browser", () => {
+    mount(
+      snapshot({
+        cards: [card({ id: "c1", title: "Ship the ending (#829)?", body: "Built in #12", repo: "github.com/acme/app", comments: [{ seq: 2, at: ago(1), by: "agent", text: "Moved to ways#28" }] })],
+        prs: [pr({ number: 12, title: "Ending" })],
+        repos: ["github.com/acme/app", "github.com/kim/ways"],
+      }),
+    );
+    const title = root.querySelector(".pw-card-title")!;
+    expect(title.textContent).toBe("Ship the ending (#829)?");
+    const a = title.querySelector<HTMLAnchorElement>("a.pw-ref")!;
+    expect(a.href).toBe("https://github.com/acme/app/issues/829");
+    a.click();
+    expect(backend.open).toHaveBeenCalledWith("https://github.com/acme/app/issues/829");
+    // the body goes to the host's Markdown with the link written in; a known pull request keeps its own URL
+    expect(root.querySelector(".pw-card-body")?.textContent).toBe('Built in [#12](https://github.com/acme/app/pull/12 "Ending")');
+    expect(root.querySelector(".pw-comment a.pw-ref")?.getAttribute("href")).toBe("https://github.com/kim/ways/issues/28");
+  });
+
+  it("a link in a folded card's title opens without unfolding it, and a card with no repository shows text", () => {
+    const answered = { status: "answered" as const, answers: [{ seq: 2, at: ago(1), by: "human", choice: 1 }], options: ["Yes"] };
+    mount(snapshot({ cards: [card({ id: "c1", title: "Done in #5", repo: "github.com/acme/app", ...answered }), card({ id: "c2", title: "Also #6", ...answered })] }));
+    const cards = sec("answered")!.querySelectorAll<HTMLElement>(".pw-card-past");
+    const link = cards[0]!.querySelector<HTMLAnchorElement>(".pw-past-top a.pw-ref")!;
+    link.click();
+    expect(backend.open).toHaveBeenCalledWith("https://github.com/acme/app/issues/5");
+    expect(sec("answered")!.querySelector(".pw-past-detail")).toBeNull();
+    expect(cards[1]!.querySelector("a.pw-ref")).toBeNull();
+  });
+});
