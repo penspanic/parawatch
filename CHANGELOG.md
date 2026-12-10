@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.3.42 (2026-12-10)
 
 - Issue and pull request numbers on a card are links: `#12`, `PR #12`, `ways#28` and `owner/repo#12` in the title, the body, the "look at" line and comments open the issue or pull request in the browser. A bare `#12` belongs to the card's repository, which is now stored when the card is opened (the origin of the project's checkout on that machine), so the link works on every machine and the phone; older cards use this machine's checkout of the project, or the one repository the project's linked pull requests come from. A repository named without its owner links only when parawatch knows exactly one repository by that name; anything it cannot place stays text. Code, existing links and URLs are left alone.
 
