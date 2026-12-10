@@ -8,6 +8,7 @@ import { openViewer, type ViewMode } from "./viewer";
 import { runLabel, runLabelText, type RunTitles } from "./runTitle";
 import { ChatPane } from "./chat";
 import { splitInlineList } from "./inlineList";
+import { linkRefs, refPieces, type RefContext } from "./refs";
 
 /** What the panel needs from its host (the desktop app, or the harness page). */
 export interface PanelHost {
@@ -1088,13 +1089,43 @@ export class Panel {
     };
   }
 
+  /** What a card's `#12` and `repo#12` resolve against. */
+  private refContext(c: Card): RefContext {
+    const s = this.snapshot;
+    const known = [...(s?.prs ?? []), ...(s?.issues ?? [])].map((x) => ({ key: x.key, url: x.url, title: x.title }));
+    return { repo: c.repo, repos: s?.repos, known };
+  }
+
+  /** Plain text into `target`, with issue and pull request numbers as links that open in the browser. */
+  private refText<T extends HTMLElement>(target: T, text: string, c: Card): T {
+    for (const p of refPieces(text, this.refContext(c))) {
+      if (typeof p === "string") {
+        target.append(p);
+        continue;
+      }
+      const a = el("a", "pw-ref", p.text, target);
+      a.href = p.url;
+      a.title = p.title ? `${p.title}\n${p.url}` : p.url;
+      a.onclick = (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        this.backend.open(p.url);
+      };
+      // Enter on the link opens it, not the card fold around it
+      a.onkeydown = (e) => {
+        if (e.key === "Enter") e.stopPropagation();
+      };
+    }
+    return target;
+  }
+
   private card(c: Card, now: number): HTMLElement {
     const box = el("div", `pw-card pw-card-${c.kind}`);
     box.dataset.cardId = c.id;
     const busy = this.busy.has(c.id);
     if (busy) box.classList.add("is-busy");
     this.cardHead(c, box, now, true);
-    const title = el("div", "pw-card-title", c.title, box);
+    const title = this.refText(el("div", "pw-card-title", undefined, box), c.title, c);
     if (c.unrouted && c.kind !== "todo") {
       const line = el("div", "pw-delivery pw-no-session", "No session gets your answer yet: the one that asked has ended, or none did, and there is no lead. ", box);
       this.helpButton(line, c.id);
@@ -1248,13 +1279,13 @@ export class Panel {
 
   /** What the card says and carries: body, what to look at, things to open, media, comments. */
   private cardDetail(c: Card, box: HTMLElement): void {
-    if (c.body) this.host.renderMarkdown(splitInlineList(c.body), el("div", "pw-card-body markdown-rendered", undefined, box));
+    if (c.body) this.host.renderMarkdown(linkRefs(splitInlineList(c.body), this.refContext(c)), el("div", "pw-card-body markdown-rendered", undefined, box));
     if (c.action) this.actionLine(c, box);
     if (c.preview) this.previewBlock(c, box);
     if (c.look) {
       const look = el("div", "pw-look", undefined, box);
       this.icon(look, "eye").title = "Look at";
-      this.host.renderMarkdown(splitInlineList(c.look), el("div", "pw-look-text markdown-rendered", undefined, look));
+      this.host.renderMarkdown(linkRefs(splitInlineList(c.look), this.refContext(c)), el("div", "pw-look-text markdown-rendered", undefined, look));
     }
     const refs = el("div", "pw-refs", undefined, box);
     const away = new Set(c.missing ?? []);
@@ -1286,7 +1317,7 @@ export class Panel {
         const human = m.by === "human";
         const line = el("div", `pw-comment pw-by-${human ? "human" : "agent"}`, undefined, log);
         this.icon(line, human ? "user" : "bot").title = human ? "You" : "Agent";
-        el("span", undefined, m.text, line);
+        this.refText(el("span", undefined, undefined, line), m.text, c);
       }
     }
   }
@@ -1542,7 +1573,7 @@ export class Panel {
     top.setAttribute("aria-expanded", String(open));
     this.cardHead(c, top, now);
     const title = el("div", "pw-past-title", undefined, top);
-    el("div", "pw-card-title", c.title, title);
+    this.refText(el("div", "pw-card-title", undefined, title), c.title, c);
     this.icon(title, "chevron-down", "pw-chevron");
     for (const a of c.answers.filter((x) => x.by === "human")) {
       const parts: string[] = [];

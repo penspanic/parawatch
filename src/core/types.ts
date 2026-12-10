@@ -84,6 +84,12 @@ export interface Card {
   closeNote?: string;
   /** the human closed it without answering ("dismissed"); the agent that asked is told */
   dismissed?: boolean;
+  /**
+   * The repository (`host/owner/repo`) a bare `#12` in the card's text refers to, so it can link.
+   * Stored when the card is opened, from the project's checkout on that machine; a snapshot fills
+   * it for older cards from this machine's checkout.
+   */
+  repo?: string;
   /** an approval: the exact command or step that runs if the human says yes */
   action?: string;
   /** text the action would send or change (a message, a diff), shown with the card */
@@ -342,6 +348,8 @@ export interface Snapshot {
   projects: Project[];
   cards: Card[];
   runs: Run[];
+  /** repositories known here (`host/owner/repo`), so a card's `ways#28` can link without its owner */
+  repos?: string[];
   /** open pull requests and what each waits on; absent when GitHub is not set up */
   prs?: PrView[];
   /** open issues assigned to the human; absent when GitHub is not set up */

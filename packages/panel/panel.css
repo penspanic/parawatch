@@ -958,6 +958,15 @@ a.pw-from:hover {
   line-height: 1.35;
   letter-spacing: -0.005em;
 }
+/* an issue or pull request number in a title or a comment, as a link to it */
+a.pw-ref {
+  color: var(--text-accent);
+  text-decoration: none;
+  cursor: pointer;
+}
+a.pw-ref:hover {
+  text-decoration: underline;
+}
 .pw-card-body {
   color: var(--text-muted);
   margin-top: 5px;

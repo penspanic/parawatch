@@ -3,6 +3,7 @@ import path from "node:path";
 import { deployViews } from "./deployViews.js";
 import { inboxViews, issueViews, newsViews, prViews, keyOf, parsePrRef, readCache, githubConfig, githubFailing } from "./github.js";
 import { endedSessions, leadOf, linkPr, listeners, readState } from "./ops.js";
+import { knownRepos, projectRepo } from "./repos.js";
 import { collectRuns } from "./runs.js";
 import type { State } from "./state.js";
 import { deviceName, eventFiles, sharedDir } from "./store.js";
@@ -31,7 +32,15 @@ export function snapshot(opts: { sinceHours?: number; project?: string; closed?:
     const to = lead(x.project);
     return to ? { ...x, lead: to } : { ...x, unrouted: true };
   };
+  const repoOf = new Map<string, string | undefined>();
+  const withRepo = (c: Card): Card => {
+    if (c.repo) return c;
+    if (!repoOf.has(c.project)) repoOf.set(c.project, projectRepo(state, c.project));
+    const repo = repoOf.get(c.project);
+    return repo ? { ...c, repo } : c;
+  };
   const cards = [...all.filter((c) => c.status !== "closed"), ...recentlyClosed(all, opts.closed ?? 0)]
+    .map(withRepo)
     .map((c) => (c.status !== "closed" && c.session && ended(c.session) ? { ...c, ownerEnded: true } : c))
     .map((c) => (c.status !== "closed" && (!c.session || c.ownerEnded) ? route(c) : c))
     .map((c) => {
@@ -61,6 +70,7 @@ export function snapshot(opts: { sinceHours?: number; project?: string; closed?:
     projects: [...state.projects.values()],
     cards,
     runs,
+    repos: knownRepos(state, [...cards.map((c) => c.repo), ...(issues ?? []).map((i) => i.key.split("#")[0])]),
     prs,
     issues,
     inbox,
