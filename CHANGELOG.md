@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.3.43 (2026-12-14)
 
 - An agent's pull request that waits on you is raised like a card. Linked to a session, opened in a session's log, or written with your `gh` in a registered project's repository (agents use your account), and green and waiting on your merge, needing a review nobody was asked for, or asking you for one: it shows under "Your turn" at the top of the app with a count in the header, under NEEDS YOU in `status`, counts in the menu bar badge, and the app notifies once, with how long it has been ready and the session that opened it. Merging, approving or closing it on GitHub clears it, with nothing to answer in parawatch; CI running again or main moving does not notify again. It counts once it has waited 10 minutes (`github.turnMinutes`), so one an agent merges itself as soon as CI passes stays quiet, and a project whose agents merge their own can be listed in `github.agentsMerge`. Agents no longer need to open a card asking you to review or merge (#99).
 
