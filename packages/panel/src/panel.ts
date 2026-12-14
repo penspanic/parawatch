@@ -297,7 +297,7 @@ export function layoutMedia(row: HTMLElement): void {
 /** What a pull request waits on, as its row and a lane's chip say it. */
 function prWait(p: PrView): string {
   const review = p.reviewRequested && !p.mine;
-  const wait = review ? "your review" : p.waitingOn + (p.who?.length && (p.waitingOn === "review" || p.waitingOn === "changes requested") ? ` (${p.who.join(", ")})` : "");
+  const wait = p.yourTurn ? `your ${p.yourTurn}` : review ? "your review" : p.waitingOn + (p.who?.length && (p.waitingOn === "review" || p.waitingOn === "changes requested") ? ` (${p.who.join(", ")})` : "");
   if (!p.stalled) return wait;
   return p.waitingOn === "merge held" ? "merge held, stuck" : `stuck in ${wait}`;
 }
@@ -683,9 +683,11 @@ export class Panel {
     const chat = asks - held;
     const askTip = [chat ? `${chat} session${chat === 1 ? "" : "s"} asked you in chat, without a card` : "", held ? `${held} wait${held === 1 ? "s" : ""} for you to approve a tool call` : ""].filter(Boolean).join("; ");
     if (asks) this.jumpTo(this.badge(row, "message-circle-question", asks, askTip, "pw-asks"), '[data-sec="asks"]');
-    const strandedN = (s?.cards.filter((c) => c.status === "answered" && c.unrouted).length ?? 0) + (s?.prs?.filter((p) => p.unrouted && !(p.reviewRequested && !p.mine)).length ?? 0);
+    const strandedN = (s?.cards.filter((c) => c.status === "answered" && c.unrouted).length ?? 0) + (s?.prs?.filter((p) => p.unrouted && !(p.reviewRequested && !p.mine) && !p.yourTurn).length ?? 0);
     if (strandedN) this.jumpTo(this.badge(row, "life-buoy", strandedN, `${strandedN} with no session to act on ${strandedN === 1 ? "it" : "them"}: pick a lead`, "pw-asks"), '[data-sec="stranded"]');
-    const reviews = s?.prs?.filter((p) => p.reviewRequested && !p.mine).length ?? 0;
+    const reviews = s?.prs?.filter((p) => p.reviewRequested && !p.mine && !p.yourTurn).length ?? 0;
+    const turn = s?.prs?.filter((p) => p.yourTurn).length ?? 0;
+    if (turn) this.jumpTo(this.badge(row, "git-pull-request", turn, `${turn} pull request${turn === 1 ? "" : "s"} waiting for your review or merge`, "pw-asks"), '[data-sec="yourturn"]');
     if (reviews) this.jumpTo(this.badge(row, "eye", reviews, `${reviews} pull request${reviews === 1 ? "" : "s"} asking for your review`, "pw-chip-review"), '[data-sec="reviews"]');
     const deploys = s?.deploys?.length ?? 0;
     if (deploys) this.jumpTo(this.badge(row, "rocket", deploys, `${deploys} deployment${deploys === 1 ? "" : "s"} waiting for your approval`, "pw-asks"), '[data-sec="deploys"]');
@@ -693,8 +695,8 @@ export class Panel {
     if (fromPeople) this.jumpTo(this.badge(row, "bell", fromPeople, `${fromPeople} GitHub notification${fromPeople === 1 ? "" : "s"} from other people`, "pw-chip-review"), '[data-sec="inbox"]');
     const assigned = s?.issues?.filter((i) => !i.aside).length ?? 0;
     if (assigned) this.jumpTo(this.badge(row, "circle-dot", assigned, `${assigned} issue${assigned === 1 ? "" : "s"} assigned to you`, "pw-chip-review"), '[data-sec="assigned"]');
-    const stuck = s?.prs?.filter((p) => p.stalled && !(p.reviewRequested && !p.mine)).length ?? 0;
-    const prs = (s?.prs?.length ?? 0) - reviews;
+    const stuck = s?.prs?.filter((p) => p.stalled && !(p.reviewRequested && !p.mine) && !p.yourTurn).length ?? 0;
+    const prs = (s?.prs?.length ?? 0) - reviews - turn;
     if (prs > 0) this.jumpTo(this.badge(row, "git-pull-request", prs, `${prs} open pull request${prs === 1 ? "" : "s"} waiting on others${stuck ? `, ${stuck} stuck` : ""}`, stuck ? "pw-prs is-stuck" : "pw-prs"), '[data-sec="waiting"]');
     this.jumpTo(this.badge(row, "activity", working, `${working} agent${working === 1 ? "" : "s"} working`, working ? "pw-chip-agents" : "is-zero"), ".pw-agents");
     if (!this.split) {
@@ -744,7 +746,7 @@ export class Panel {
     const cards = this.snapshot?.cards ?? [];
     const s = this.snapshot;
     const asks = (s?.runs ?? []).filter((r) => r.asks).map((r) => [r.id, this.nameOf(r), r.asks!.text]);
-    const prs = (s?.prs ?? []).map((p) => [p.key, p.waitingOn, p.since, p.stalled, p.sessionTitle, p.title, p.lead, p.unrouted]);
+    const prs = (s?.prs ?? []).map((p) => [p.key, p.waitingOn, p.since, p.stalled, p.sessionTitle, p.title, p.lead, p.unrouted, p.yourTurn]);
     const ls = (s?.listeners ?? []).map((l) => [l.pid, l.project, l.card]);
     const issues = (s?.issues ?? []).map((i) => [i.key, i.title, i.aside, i.assignedAt, i.lastOther?.at, i.project]);
     const inbox = (s?.inbox ?? []).map((t) => [t.key, t.at, t.by]);
@@ -828,11 +830,22 @@ export class Panel {
     }
 
     const prs = this.snapshot?.prs ?? [];
-    const reviews = prs.filter((p) => p.reviewRequested && !p.mine);
-    const strandedPrs = prs.filter((p) => p.unrouted && !(p.reviewRequested && !p.mine));
-    const waiting = prs.filter((p) => !(p.reviewRequested && !p.mine) && !p.unrouted);
+    const reviews = prs.filter((p) => p.reviewRequested && !p.mine && !p.yourTurn);
+    const yourTurn = prs.filter((p) => p.yourTurn);
+    const strandedPrs = prs.filter((p) => p.unrouted && !(p.reviewRequested && !p.mine) && !p.yourTurn);
+    const waiting = prs.filter((p) => !(p.reviewRequested && !p.mine) && !p.unrouted && !p.yourTurn);
     const inbox = this.snapshot?.inbox ?? [];
     const deploys = this.snapshot?.deploys ?? [];
+    if (yourTurn.length) {
+      // an agent's pull request ready for the human: merging or reviewing it on GitHub clears it
+      const body = this.foldGroup(root, "yourturn", "", false, {
+        tile: "git-pull-request",
+        tone: "asks",
+        count: yourTurn.length,
+        label: `Your turn: ${yourTurn.length} pull request${yourTurn.length === 1 ? "" : "s"} waiting for your review or merge`,
+      });
+      for (const p of yourTurn) body.appendChild(this.prRow(p, now));
+    }
     if (deploys.length) {
       const body = this.foldGroup(root, "deploys", "", false, {
         tile: "rocket",

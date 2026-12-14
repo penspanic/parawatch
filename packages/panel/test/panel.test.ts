@@ -741,3 +741,19 @@ describe("issue and pull request numbers on a card", () => {
     expect(cards[1]!.querySelector("a.pw-ref")).toBeNull();
   });
 });
+
+describe("an agent's pull request waiting on the human", () => {
+  it("has its own section and count, and leaves the ones waiting on others", () => {
+    mount(snapshot({ prs: [pr({ number: 7, title: "Ready to merge", waitingOn: "merge", yourTurn: "merge", session: "s1" }), pr({ number: 8, title: "In CI", waitingOn: "CI" })] }));
+    expect(sec("yourturn")?.textContent).toContain("Ready to merge");
+    expect(sec("yourturn")?.textContent).toContain("your merge");
+    expect(sec("waiting")?.textContent).not.toContain("Ready to merge");
+    expect(sec("waiting")?.textContent).toContain("In CI");
+    // one count for the human's turn, apart from the one for pull requests waiting on others
+    const counts = [...head().querySelectorAll<HTMLElement>('.pw-badge [data-icon="git-pull-request"]')].map((i) => [i.parentElement!.title, i.parentElement!.querySelector(".pw-badge-n")?.textContent]);
+    expect(counts).toEqual([
+      ["1 pull request waiting for your review or merge", "1"],
+      ["1 open pull request waiting on others", "1"],
+    ]);
+  });
+});

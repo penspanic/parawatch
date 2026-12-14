@@ -24,6 +24,13 @@ export interface GithubConfig {
   stallHours: Record<string, number>;
   /** pull requests nobody touched for longer are left out, unless a session owns them */
   maxAgeDays: number;
+  /**
+   * Minutes an agent's pull request waits on the human's review or merge before it counts as their
+   * turn, so one the agent merges itself once CI passes does not alert.
+   */
+  turnMinutes: number;
+  /** projects whose agents merge their own pull requests: those never wait on the human's turn */
+  agentsMerge: string[];
 }
 
 export const DEFAULT_STALL_HOURS: Record<string, number> = {
@@ -53,6 +60,8 @@ export function githubConfig(): GithubConfig {
     intervalMinutes: typeof g.intervalMinutes === "number" && g.intervalMinutes > 0 ? g.intervalMinutes : 5,
     stallHours: { ...DEFAULT_STALL_HOURS, ...(g.stallHours ?? {}) },
     maxAgeDays: typeof g.maxAgeDays === "number" && g.maxAgeDays > 0 ? g.maxAgeDays : 60,
+    turnMinutes: typeof g.turnMinutes === "number" && g.turnMinutes >= 0 ? g.turnMinutes : 10,
+    agentsMerge: Array.isArray(g.agentsMerge) ? g.agentsMerge.filter((x): x is string => typeof x === "string") : [],
   };
 }
 
@@ -608,6 +617,18 @@ export function waitingOn(p: PrStatus): { what: string; who?: string[] } {
   return { what: "merge", who: author };
 }
 
+/**
+ * Whether a pull request in this state waits on the human: green and ready to merge, needing a
+ * review nobody was asked for, or asking the human for one. A draft, CI, a conflict, requested
+ * changes or a merge queue wait on someone else.
+ */
+export function humanTurn(waiting: string, reviewRequested: boolean): "review" | "merge" | undefined {
+  if (waiting === "merge") return "merge";
+  if (waiting === "no reviewer") return "review";
+  if (waiting === "review" && reviewRequested) return "review";
+  return undefined;
+}
+
 /** A reading of a PR from before anything happened to it: open, CI running, its reviews and comments as now. */
 function unseen(p: PrStatus): PrStatus {
   // a PR already finished reports only that, not the CI it had
@@ -1039,6 +1060,9 @@ export function prViews(cache: GithubCache, state: State, runs: Run[], now = Dat
     const k = keyOf(u);
     if (k) created.set(k, r);
   }
+  // agents open pull requests with the human's own gh, so one of "mine" in a registered project's
+  // repository is an agent's too, even when no session linked it
+  const repos = projectRepos(state);
   return cache.prs
     .filter((p) => p.state === "open")
     .map((p) => {
@@ -1049,6 +1073,14 @@ export function prViews(cache: GithubCache, state: State, runs: Run[], now = Dat
       const run = link?.session ? runs.find((r) => r.id.startsWith(link.session!)) : created.get(p.key);
       const session = link?.session ?? run?.id;
       const claim = session ? state.claims.find((c) => session.startsWith(c.session)) : undefined;
+      // not the PR's project for routing its news: no session took it on
+      const inProject = p.mine ? repos.get(`${p.host}/${p.repo}`.toLowerCase()) : undefined;
+      const project = link?.project ?? claim?.project ?? run?.project;
+      const turn = humanTurn(w.what, p.reviewRequested);
+      const agents = Boolean(link || created.has(p.key) || inProject);
+      const selfMerging = [project, inProject].some((x) => x && cfg.agentsMerge.includes(x));
+      // an agent's pull request that has waited on the human long enough
+      const yourTurn = turn && agents && !selfMerging && now - Date.parse(since) >= cfg.turnMinutes * 60_000 ? turn : undefined;
       return {
         key: p.key,
         url: p.url,
@@ -1066,8 +1098,9 @@ export function prViews(cache: GithubCache, state: State, runs: Run[], now = Dat
         mine: p.mine,
         session,
         sessionTitle: claim?.title ?? run?.title,
-        project: link?.project ?? claim?.project ?? run?.project,
+        project,
         task: link?.task ?? claim?.task ?? run?.task,
+        yourTurn,
       };
     })
     .sort((a, b) => Number(b.stalled) - Number(a.stalled) || a.since.localeCompare(b.since));

@@ -696,19 +696,22 @@ program
     // answered, but no session gets it: no owner left and no lead in the project
     const stranded = cards.filter((c) => c.status === "answered" && c.unrouted);
     const answered = cards.filter((c) => c.status === "answered" && !c.unrouted);
-    const strandedPrs = prs.filter((p) => p.unrouted);
+    const strandedPrs = prs.filter((p) => p.unrouted && !p.yourTurn);
     // a session held by a permission prompt needs the human as much as a card does
     const prompts = runs.filter((r) => r.asks?.via === "permission");
     const askers = runs.filter((r) => r.asks && r.asks.via !== "permission");
-    const reviews = prs.filter((p) => p.reviewRequested && !p.mine);
-    const waiting = prs.filter((p) => !(p.reviewRequested && !p.mine) && !p.unrouted);
+    const turns = prs.filter((p) => p.yourTurn);
+    const reviews = prs.filter((p) => p.reviewRequested && !p.mine && !p.yourTurn);
+    const waiting = prs.filter((p) => !(p.reviewRequested && !p.mine) && !p.unrouted && !p.yourTurn);
     const ls = snap.listeners ?? [];
     const out: string[] = [];
-    out.push(head("NEEDS YOU", open.length + prompts.length || "nothing"));
+    out.push(head("NEEDS YOU", open.length + prompts.length + turns.length || "nothing"));
     const noOne: Record<string, string> = {};
     for (const c of open) if (c.unrouted) noOne[c.id] = "no session gets the answer";
     out.push(...cardRows(open, v, now, "  ", noOne));
     out.push(...askRows(prompts, v, now, "  "));
+    // an agent's pull request ready for the human's review or merge, which happens on GitHub
+    out.push(...prRows(turns, v, now, "  "));
     if (askers.length) {
       out.push("", head("ASKED IN CHAT, NO CARD", askers.length, "  (read from the log)"));
       out.push(...askRows(askers, v, now, "  "));

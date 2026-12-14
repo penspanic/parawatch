@@ -26,7 +26,7 @@ import { logger, logPath } from "./logger.js";
 import { siteIcon } from "./siteIcons.js";
 import { KEEP_CLOSED, RUN_TITLES, SINCE_HOURS, THEMES, validPref, type AboutInfo, type Prefs, type Theme, type UpdateState } from "./prefs.js";
 import { mediaResponse } from "./mediaResponse.js";
-import { alertFor, agentsWorking, appUpdateStep, combineAlerts, issueUrl, needsYou, newlyStuck, summary, type Alert } from "./rules.js";
+import { alertFor, agentsWorking, appUpdateStep, combineAlerts, issueUrl, needsYou, newlyStuck, newlyYourTurn, summary, type Alert } from "./rules.js";
 import { readAppUpdateRequest, writeAppUpdateStatus } from "../../../src/core/appUpdate.js";
 import { cliState, onCliChange, onCliStuck, updateCli } from "./cliUpdate.js";
 import type { ChatState } from "../../../src/core/chatTypes.js";
@@ -149,6 +149,8 @@ function hostChats(): void {
 }
 /** stuck pull requests and jobs already reported; the first look only learns them */
 const stuck = new Set<string>();
+/** agents' pull requests already told as waiting on the human's review or merge */
+const turns = new Set<string>();
 let stuckPrimed = false;
 let githubTimer: NodeJS.Timeout | undefined;
 
@@ -206,7 +208,7 @@ function refresh(): void {
   try {
     latest = takeSnapshot({ sinceHours: settings.sinceHours, closed: settings.keepClosed });
     lastError = undefined;
-    const alerts = newlyStuck(latest, stuck);
+    const alerts = [...newlyYourTurn(latest, turns), ...newlyStuck(latest, stuck)];
     if (stuckPrimed && settings.notify) for (const a of alerts) queueAlert(a);
     stuckPrimed = true;
   } catch (err) {

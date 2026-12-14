@@ -6,6 +6,9 @@ When the [GitHub CLI](https://cli.github.com) is installed and signed in, parawa
 - **What it waits on.** Review (and from whom), CI, a failed check, requested changes, a conflict, the merge queue, auto-merge, or the merge itself, and since when. Past a limit per state it shows as stuck.
 - **Held by something else.** An approved pull request with green CI that GitHub still will not merge (its `mergeStateStatus` is `BLOCKED`) shows as `merge held` instead of `merge`: a rule other than reviews and CI, or a merge system outside GitHub such as a merge bot with its own approvers, holds it. GitHub does not say who; look at the branch rules or the merge system's own page. It counts as stuck after 8 hours.
 - **News wakes the owner.** New reviews, approvals, requested changes, comments, CI results, conflicts, leaving the merge queue without merging, and the merge arrive at the owning project's `wait` like an answer. The desktop app notifies what keeps a pull request from landing, and the landing, unless a session that is still running owns it: that session hears the news itself, and the human sees it on the session.
+- **Your turn.** An agent's pull request that waits on you (one linked to a session, opened in a session's log, or written with your `gh` in a registered project's repository, since agents use your account) is raised like a card: green and waiting on your merge, needing a review nobody was asked for, or asking you for one. It shows under "Your turn" at the top of the human's part with a count in the header, under NEEDS YOU in `status`, counts in the menu bar badge, and the desktop app notifies once, with how long it has been ready and the session that opened it. Merging, approving or closing it on GitHub clears it; nothing to answer in parawatch. It goes away when the pull request merges, closes or goes back to a draft, and CI running again or main moving does not notify again. A draft, CI running or failing, a conflict, requested changes and the merge queue are not your turn.
+  - It counts once it has waited that way for 10 minutes (`turnMinutes`), so a pull request an agent merges itself once CI passes does not alert.
+  - For a project whose agents merge their own pull requests (a lead reviews and merges), list it in `agentsMerge`, and none of its pull requests is your turn.
 - **Other sources.** A merge bot or a ticket system can record news the same way: `parawatch pr event <url> queue_removed -m "batch 412 failed"`.
 
 GitHub is read when its last reading is older than the interval: by `status`, by a running `wait`, and by the desktop app. `parawatch pr sync` reads it now. Pull requests nobody touched for 60 days are left out unless a session owns them.
@@ -59,6 +62,8 @@ Everything that changed on pull requests and issues in the last day, newest firs
     "intervalMinutes": 5,
     "maxAgeDays": 60,
     "stallHours": { "review": 24, "CI": 2, "merge queue": 6, "merge held": 8, "conflict": 4 },
+    "turnMinutes": 10,
+    "agentsMerge": ["spill"],
     "cli": "/opt/homebrew/bin/gh"
   }
 }

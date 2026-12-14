@@ -9,9 +9,12 @@ import type { AppUpdateStep } from "../../../src/core/appUpdate.js";
 
 const KIND_WORD: Record<Card["kind"], string> = { decide: "Decide", try: "Try", block: "Blocked", todo: "To do" };
 
-/** What needs the human now: open cards that are not to-dos, and deployments waiting for approval. */
+/**
+ * What needs the human now: open cards that are not to-dos, deployments waiting for approval, and
+ * agents' pull requests waiting on their review or merge.
+ */
 export function needsYou(s: Snapshot | undefined): number {
-  return (s?.cards.filter((c) => c.status === "open" && c.kind !== "todo").length ?? 0) + (s?.deploys?.length ?? 0);
+  return (s?.cards.filter((c) => c.status === "open" && c.kind !== "todo").length ?? 0) + (s?.deploys?.length ?? 0) + (s?.prs?.filter((p) => p.yourTurn).length ?? 0);
 }
 
 export function toDo(s: Snapshot | undefined): number {
@@ -41,7 +44,8 @@ export function newlyStuck(s: Snapshot | undefined, seen: Set<string>): Alert[] 
   const out: Alert[] = [];
   const now = new Set<string>();
   for (const p of s.prs ?? []) {
-    if (!p.stalled || (p.reviewRequested && !p.mine)) continue;
+    // one waiting on the human's turn has its own alert
+    if (!p.stalled || (p.reviewRequested && !p.mine) || p.yourTurn) continue;
     const key = `pr:${p.key}:${p.waitingOn}`;
     now.add(key);
     if (!seen.has(key)) out.push({ title: `${p.repo.split("/")[1]}#${p.number} stuck in ${p.waitingOn}`, body: p.title, focus: `pr:${p.key}`, url: p.url });
@@ -55,6 +59,39 @@ export function newlyStuck(s: Snapshot | undefined, seen: Set<string>): Alert[] 
   // forget what got unstuck, so it is reported again if it sticks again
   for (const k of [...seen]) if (!now.has(k)) seen.delete(k);
   for (const k of now) seen.add(k);
+  return out;
+}
+
+/** "12 min", "3 h", "2 d": how long something has waited. */
+function waited(since: string, now: number): string {
+  const min = Math.max(0, Math.round((now - Date.parse(since)) / 60_000));
+  if (min < 60) return `${min} min`;
+  const h = Math.round(min / 60);
+  return h < 48 ? `${h} h` : `${Math.round(h / 24)} d`;
+}
+
+/**
+ * Agents' pull requests that became the human's turn (their review or merge) since the last look.
+ * One alert per pull request while it stays open and out of draft, so CI running again or main
+ * moving does not alert again; merged, closed or back to a draft, it is forgotten.
+ */
+export function newlyYourTurn(s: Snapshot | undefined, seen: Set<string>, now = Date.now()): Alert[] {
+  if (!s?.prs) return [];
+  const out: Alert[] = [];
+  const open = new Set<string>();
+  for (const p of s.prs) {
+    if (p.draft) continue;
+    open.add(p.key);
+    if (!p.yourTurn || seen.has(p.key)) continue;
+    seen.add(p.key);
+    out.push({
+      title: `${p.repo.split("/")[1]}#${p.number} · waits for your ${p.yourTurn}`,
+      body: `${p.title}\nReady ${waited(p.since, now)} ago${p.sessionTitle ? ` · ${p.sessionTitle}` : ""}`,
+      focus: `pr:${p.key}`,
+      url: p.url,
+    });
+  }
+  for (const k of [...seen]) if (!open.has(k)) seen.delete(k);
   return out;
 }
 
