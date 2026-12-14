@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.3.44 (2026-12-14)
 
 - A pull request on your turn that is not yours can be ignored: the Ignore button on its row, or `parawatch pr ignore <url>`. It leaves "Your turn", stops counting as stuck and notifies no more, and waits with the others marked "ignored" until someone reviews or comments on it; the same button, or `--undo`, brings it back.
 - The merge is your turn only in a repository you run (admin or maintain). In someone else's repository, where you can only write, a green pull request waits on its owner; a review asked of you is still yours. A pull request someone unlinked is no longer counted as an agent's from the session's log or its repository.
