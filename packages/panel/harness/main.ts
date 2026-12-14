@@ -17,6 +17,7 @@ const swatch = (label: string, hue: number) =>
   );
 
 /** the human picked a lead for "tools" */
+let ignoredPr = false;
 let strandedPrsLed = false;
 
 const cards: Card[] = [
@@ -272,6 +273,24 @@ async function load(): Promise<Snapshot> {
             ...(strandedPrsLed ? { lead: "s-docs" } : { unrouted: true }),
           },
           {
+            key: "github.com/example/game#104",
+            url: "https://github.com/example/game/pull/104",
+            repo: "example/game",
+            number: 104,
+            title: "Wreck interior lighting",
+            state: "open",
+            draft: false,
+            waitingOn: "merge",
+            since: at(95),
+            stalled: false,
+            reviewRequested: false,
+            mine: true,
+            project: "game",
+            session: "lead-game",
+            sessionTitle: "Game Director",
+            ...(ignoredPr ? { ignored: true } : { yourTurn: "merge" as const }),
+          },
+          {
             key: "github.com/example/game#101",
             url: "https://github.com/example/game/pull/101",
             repo: "example/game",
@@ -489,6 +508,10 @@ const backend: Backend = {
     const r = fakeRuns.find((x) => x.id === session);
     if (r) r.role = "lead";
     strandedPrsLed = true;
+  },
+  ignorePr: async (key, ignore) => {
+    log(`${ignore ? "ignore" : "unignore"} ${key}`);
+    ignoredPr = ignore;
   },
   issueAside: async (key, aside) => {
     log(`${aside ? "aside" : "back"} ${key}`);

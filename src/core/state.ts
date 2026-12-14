@@ -25,6 +25,9 @@ export interface DeployState {
   error?: string;
 }
 
+/** News that brings an ignored pull request back to the human, or ends it. */
+const PR_BACK = new Set<string>(["review", "approved", "changes_requested", "commented", "merged", "closed"]);
+
 export interface State {
   projects: Map<string, Project>;
   cards: Map<string, Card>;
@@ -38,6 +41,8 @@ export interface State {
   unlinked: Set<string>;
   /** issues the human set aside, by issue key, with when */
   aside: Map<string, string>;
+  /** pull requests the human said are not their turn, by PR key, with when */
+  ignoredPrs: Map<string, string>;
   /** GitHub notifications the human marked read, by thread key, with when */
   readThreads: Map<string, string>;
   /** the latest pull request and issue news, oldest first */
@@ -59,7 +64,7 @@ function mapAll(xs: string[] | undefined, map: PathMap | undefined, from: string
 
 /** Rebuild current state from the event log. `map` makes other machines' paths local. */
 export function fold(events: PwEvent[], map?: PathMap): State {
-  const s: State = { projects: new Map(), cards: new Map(), runs: new Map(), claims: [], hidden: new Map(), prLinks: new Map(), unlinked: new Set(), aside: new Map(), readThreads: new Map(), news: [], deploys: new Map(), lastSeq: 0 };
+  const s: State = { projects: new Map(), cards: new Map(), runs: new Map(), claims: [], hidden: new Map(), prLinks: new Map(), unlinked: new Set(), aside: new Map(), ignoredPrs: new Map(), readThreads: new Map(), news: [], deploys: new Map(), lastSeq: 0 };
   for (const ev of events) {
     s.lastSeq = Math.max(s.lastSeq, ev.seq);
     switch (ev.type) {
@@ -175,6 +180,12 @@ export function fold(events: PwEvent[], map?: PathMap): State {
       case "issue.back":
         s.aside.delete(ev.issue);
         break;
+      case "pr.ignore":
+        s.ignoredPrs.set(ev.pr, ev.ts);
+        break;
+      case "pr.unignore":
+        s.ignoredPrs.delete(ev.pr);
+        break;
       case "inbox.read":
         s.readThreads.set(ev.thread, ev.ts);
         break;
@@ -206,6 +217,8 @@ export function fold(events: PwEvent[], map?: PathMap): State {
       }
       case "pr.change":
       case "issue.change":
+        // someone reviewed or commented on an ignored pull request, or it ended: it is the human's to see again
+        if (ev.type === "pr.change" && PR_BACK.has(ev.change)) s.ignoredPrs.delete(ev.pr.key);
         s.news.push(ev);
         if (s.news.length > NEWS_KEPT * 2) s.news = s.news.slice(-NEWS_KEPT);
         break;

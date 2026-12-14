@@ -297,6 +297,7 @@ export function layoutMedia(row: HTMLElement): void {
 /** What a pull request waits on, as its row and a lane's chip say it. */
 function prWait(p: PrView): string {
   const review = p.reviewRequested && !p.mine;
+  if (p.ignored) return `${p.waitingOn}, ignored`;
   const wait = p.yourTurn ? `your ${p.yourTurn}` : review ? "your review" : p.waitingOn + (p.who?.length && (p.waitingOn === "review" || p.waitingOn === "changes requested") ? ` (${p.who.join(", ")})` : "");
   if (!p.stalled) return wait;
   return p.waitingOn === "merge held" ? "merge held, stuck" : `stuck in ${wait}`;
@@ -746,7 +747,7 @@ export class Panel {
     const cards = this.snapshot?.cards ?? [];
     const s = this.snapshot;
     const asks = (s?.runs ?? []).filter((r) => r.asks).map((r) => [r.id, this.nameOf(r), r.asks!.text]);
-    const prs = (s?.prs ?? []).map((p) => [p.key, p.waitingOn, p.since, p.stalled, p.sessionTitle, p.title, p.lead, p.unrouted, p.yourTurn]);
+    const prs = (s?.prs ?? []).map((p) => [p.key, p.waitingOn, p.since, p.stalled, p.sessionTitle, p.title, p.lead, p.unrouted, p.yourTurn, p.ignored]);
     const ls = (s?.listeners ?? []).map((l) => [l.pid, l.project, l.card]);
     const issues = (s?.issues ?? []).map((i) => [i.key, i.title, i.aside, i.assignedAt, i.lastOther?.at, i.project]);
     const inbox = (s?.inbox ?? []).map((t) => [t.key, t.at, t.by]);
@@ -2418,6 +2419,15 @@ export class Panel {
     this.withMenu(label, p.url);
     el("span", "pw-pr-wait", prWait(p), top);
     el("span", "pw-meta", ago(p.since, now), top).title = `Waiting on this since ${new Date(p.since).toLocaleString()}`;
+    if (this.backend.ignorePr && (p.yourTurn || p.ignored)) {
+      const b = el("button", "pw-issue-aside clickable-icon", undefined, top);
+      this.host.icon(b, p.ignored ? "undo-2" : "eye-off");
+      const tip = p.ignored ? "Bring back to your turn" : "Ignore: not yours to review or merge. It comes back when someone reviews or comments";
+      b.title = tip;
+      b.setAttribute("aria-label", tip);
+      b.onclick = () =>
+        void this.backend.ignorePr!(p.key, !p.ignored).then(() => this.host.refresh(), (err) => this.host.notice(err instanceof Error ? err.message : String(err)));
+    }
     el("div", "pw-pr-title", p.title, row);
     if (p.session || p.project) {
       const own = el(p.session ? "a" : "span", "pw-meta pw-pr-owner", undefined, row);

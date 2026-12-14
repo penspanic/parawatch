@@ -55,7 +55,8 @@ export function snapshot(opts: { sinceHours?: number; project?: string; closed?:
   let prs = enabled ? prViews(cache, state, runs) : undefined;
   if (prs && opts.project) prs = prs.filter((p) => p.project === opts.project);
   // a pull request linked to a project whose session has ended, or that has none
-  if (prs) prs = prs.map((p) => (p.state === "open" && p.project && (!p.session || ended(p.session)) ? route(p) : p));
+  // an ignored pull request asks nothing of the human, so with no lead it is not left waiting here either
+  if (prs) prs = prs.map((p) => (p.state === "open" && p.project && (!p.session || ended(p.session)) ? route(p) : p)).map((p) => (p.ignored && p.unrouted ? { ...p, unrouted: undefined } : p));
   let issues = enabled ? issueViews(cache, state) : undefined;
   if (issues && opts.project) issues = issues.filter((i) => i.project === opts.project);
   let inbox = enabled ? inboxViews(cache, state) : undefined;

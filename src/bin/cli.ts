@@ -28,7 +28,7 @@ import {
   removeProject,
   startListening,
   startRun,
-  unlinkPr,
+  ignorePr, unlinkPr,
   setIssueAside,
   waitInbox,
   type CardInput,
@@ -522,6 +522,10 @@ pr.command("link <pr>")
 pr.command("unlink <pr>")
   .description("stop news on a pull request you have set aside: it wakes no one until someone links it again")
   .action((ref: string) => unlinkPr(resolvePrRef(ref).key));
+pr.command("ignore <pr>")
+  .description("the human says a pull request on their turn is not theirs to review or merge: it leaves their turn until someone reviews or comments")
+  .option("--undo", "bring it back to the human's turn")
+  .action((ref: string, o) => ignorePr(resolvePrRef(ref).key, !o.undo));
 pr.command("list")
   .description("open pull requests you wrote or are asked to review, with what each waits on")
   .option("-p, --project <name>", "only this project")

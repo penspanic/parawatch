@@ -336,6 +336,12 @@ export type EventBody =
   /** the human set an issue aside: it folds away until someone else comments on it */
   | { type: "issue.aside"; issue: string }
   | { type: "issue.back"; issue: string }
+  /**
+   * The human said a pull request on their turn is not theirs to review or merge (someone else
+   * merges it): it leaves their turn until someone reviews or comments on it, or they take it back.
+   */
+  | { type: "pr.ignore"; pr: string }
+  | { type: "pr.unignore"; pr: string }
   /** left in a single-machine log that moved to a shared folder, so older copies stop writing to it */
   | { type: "store.moved"; to: string };
 
@@ -432,6 +438,8 @@ export interface PrView {
    * project whose agents merge their own (`github.agentsMerge`).
    */
   yourTurn?: "review" | "merge";
+  /** the human said it is not theirs to review or merge: not their turn, not stuck, until someone reviews or comments */
+  ignored?: boolean;
   session?: string;
   sessionTitle?: string;
   project?: string;
