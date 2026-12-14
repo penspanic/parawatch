@@ -87,11 +87,15 @@ export function boardModel(s: Snapshot | undefined): BoardModel {
     const asks = family.find((f) => f.asks);
     const bad = family.find((f) => f.state === "stalled" || f.state === "failed");
     const stuckPr = mine.find((p) => p.stalled);
+    const turnPr = mine.find((p) => p.yourTurn);
     let mark: Mark;
     let note: string;
     if (cards.length || asks) {
       mark = "you";
       note = asks && !cards.length ? (asks.asks!.via === "permission" ? "approve a tool call" : "asked in chat") : `${cards.length} card${cards.length === 1 ? "" : "s"}`;
+    } else if (turnPr) {
+      mark = "you";
+      note = `#${turnPr.number} your ${turnPr.yourTurn}`;
     } else if (bad || stuckPr) {
       mark = "stopped";
       note = bad ? bad.state : `#${stuckPr!.number} stuck`;
@@ -125,11 +129,12 @@ export function boardModel(s: Snapshot | undefined): BoardModel {
     const loose = ownPrs.filter((p) => (p.project ?? OTHER) === project && !takenPr.has(p.key));
     if (!cards.length && !loose.length) continue;
     const noLead = cards.some((c) => c.unrouted) || loose.some((p) => p.unrouted);
-    const mark: Mark = cards.length || noLead ? "you" : loose.some((p) => p.stalled) ? "stopped" : "others";
+    const turn = loose.find((p) => p.yourTurn);
+    const mark: Mark = cards.length || noLead || turn ? "you" : loose.some((p) => p.stalled) ? "stopped" : "others";
     put(project, {
       title: "No session",
       mark,
-      note: noLead ? "no lead" : cards.length ? `${cards.length} card${cards.length === 1 ? "" : "s"}` : `${loose.length} PR${loose.length === 1 ? "" : "s"}`,
+      note: noLead ? "no lead" : cards.length ? `${cards.length} card${cards.length === 1 ? "" : "s"}` : turn ? `#${turn.number} your ${turn.yourTurn}` : `${loose.length} PR${loose.length === 1 ? "" : "s"}`,
       at: [...cards.map((c) => c.since ?? c.openedAt), ...loose.map((p) => p.since)].sort()[0],
       cards,
       prs: loose,

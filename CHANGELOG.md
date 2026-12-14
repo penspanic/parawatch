@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- An agent's pull request that waits on you is raised like a card. Linked to a session, opened in a session's log, or written with your `gh` in a registered project's repository (agents use your account), and green and waiting on your merge, needing a review nobody was asked for, or asking you for one: it shows under "Your turn" at the top of the app with a count in the header, under NEEDS YOU in `status`, counts in the menu bar badge, and the app notifies once, with how long it has been ready and the session that opened it. Merging, approving or closing it on GitHub clears it, with nothing to answer in parawatch; CI running again or main moving does not notify again. It counts once it has waited 10 minutes (`github.turnMinutes`), so one an agent merges itself as soon as CI passes stays quiet, and a project whose agents merge their own can be listed in `github.agentsMerge`. Agents no longer need to open a card asking you to review or merge (#99).
+
 ## 0.3.42 (2026-12-10)
 
 - Issue and pull request numbers on a card are links: `#12`, `PR #12`, `ways#28` and `owner/repo#12` in the title, the body, the "look at" line and comments open the issue or pull request in the browser. A bare `#12` belongs to the card's repository, which is now stored when the card is opened (the origin of the project's checkout on that machine), so the link works on every machine and the phone; older cards use this machine's checkout of the project, or the one repository the project's linked pull requests come from. A repository named without its owner links only when parawatch knows exactly one repository by that name; anything it cannot place stays text. Code, existing links and URLs are left alone.

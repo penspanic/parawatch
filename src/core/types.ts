@@ -426,6 +426,12 @@ export interface PrView {
   reviewRequested: boolean;
   /** the human wrote it */
   mine: boolean;
+  /**
+   * An agent's pull request that waits on the human: green and waiting on their merge, or on a
+   * review. Set once it has waited that way for a few minutes (`github.turnMinutes`), and never for a
+   * project whose agents merge their own (`github.agentsMerge`).
+   */
+  yourTurn?: "review" | "merge";
   session?: string;
   sessionTitle?: string;
   project?: string;

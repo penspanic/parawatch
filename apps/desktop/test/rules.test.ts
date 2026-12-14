@@ -168,6 +168,33 @@ describe("pull requests and stuck work", () => {
   });
 });
 
+describe("an agent's pull request waiting on the human", () => {
+  const now = Date.parse("2026-12-14T12:00:00Z");
+  const view = { key: "k", url: "https://github.com/acme/api/pull/88", repo: "acme/api", number: 88, title: "Fix login", state: "open", draft: false, waitingOn: "merge", since: "2026-12-14T11:48:00Z", stalled: false, reviewRequested: false, mine: true, yourTurn: "merge", sessionTitle: "Login fix" } as const;
+
+  it("needs the human, and alerts once while it stays open, however often CI runs again", async () => {
+    const { newlyYourTurn } = await import("../src/rules.js");
+    const s = { ...snap([]), prs: [view] } as Snapshot;
+    expect(needsYou(s)).toBe(1);
+    const seen = new Set<string>();
+    expect(newlyYourTurn(s, seen, now)).toEqual([{ title: "api#88 · waits for your merge", body: "Fix login\nReady 12 min ago · Login fix", focus: "pr:k", url: view.url }]);
+    expect(newlyYourTurn(s, seen, now)).toEqual([]);
+    // CI runs again: not the human's turn for a while, then it is again; no second alert
+    expect(newlyYourTurn({ ...s, prs: [{ ...view, waitingOn: "CI", yourTurn: undefined }] } as Snapshot, seen, now)).toEqual([]);
+    expect(newlyYourTurn(s, seen, now)).toEqual([]);
+    // merged (gone from the open ones) or back to a draft: forgotten, so a reopened one alerts again
+    expect(newlyYourTurn({ ...s, prs: [] } as Snapshot, seen, now)).toEqual([]);
+    expect(newlyYourTurn(s, seen, now)).toHaveLength(1);
+    expect(newlyYourTurn({ ...s, prs: [{ ...view, draft: true, yourTurn: undefined }] } as Snapshot, seen, now)).toEqual([]);
+    expect(newlyYourTurn(s, seen, now)).toHaveLength(1);
+  });
+
+  it("is not told again as stuck", async () => {
+    const { newlyStuck } = await import("../src/rules.js");
+    expect(newlyStuck({ ...snap([]), prs: [{ ...view, stalled: true }] } as Snapshot, new Set())).toEqual([]);
+  });
+});
+
 describe("versions and updates", () => {
   const now = Date.parse("2026-11-09T12:00:00Z");
   it("says where the app's own update stands", () => {
