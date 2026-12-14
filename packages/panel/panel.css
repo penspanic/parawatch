@@ -2093,6 +2093,7 @@ button.pw-round.pw-send:disabled {
   height: 14px;
 }
 .pw-issue:hover .pw-issue-aside,
+.pw-pr:hover .pw-issue-aside,
 .pw-issue-aside:focus-visible {
   opacity: 1;
 }

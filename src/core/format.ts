@@ -379,6 +379,7 @@ export function newsRows(news: NewsItem[], v: View = PLAIN, now = Date.now(), in
 
 export function waitText(p: PrView): string {
   if (p.yourTurn) return `waiting for your ${p.yourTurn}`;
+  if (p.ignored) return `${p.waitingOn}, ignored`;
   if (p.reviewRequested && !p.mine) return `${p.stalled ? "long " : ""}waiting for your review`;
   const who = p.who?.length && p.waitingOn === "review" ? ` (${p.who.join(", ")})` : "";
   if (p.stalled && p.waitingOn === "merge held") return "merge held, stuck";

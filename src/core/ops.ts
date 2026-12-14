@@ -498,6 +498,16 @@ export function unlinkPr(key: string): void {
   appendEvent(() => ({ type: "pr.unlink", pr: key }));
 }
 
+/**
+ * The human says a pull request on their turn is not theirs (someone else reviews or merges it),
+ * or takes that back. It leaves their turn until someone reviews or comments on it.
+ */
+export function ignorePr(key: string, ignore: boolean): void {
+  const state = readState();
+  if (!ignore && !state.ignoredPrs.has(key)) throw new UserError(`${key} is not ignored`);
+  appendEvent(() => (ignore ? { type: "pr.ignore", pr: key } : { type: "pr.unignore", pr: key }));
+}
+
 /** Something another tool saw on a PR (a merge bot, a ticket system), recorded like GitHub's own. */
 export function prEvent(pr: PrRef, change: string, opts: { by?: string; text?: string; title?: string } = {}): void {
   if (!PR_CHANGES.includes(change as PrChange)) throw new UserError(`change must be one of ${PR_CHANGES.join(", ")}`);

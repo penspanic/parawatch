@@ -2,7 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { beforeEach, describe, expect, it } from "vitest";
 import { humanTurn, parsePrRef, prViews, type GithubCache, type PrStatus } from "../src/core/github.js";
-import { addProject, claimSession, linkPr } from "../src/core/ops.js";
+import { addProject, claimSession, ignorePr, linkPr, prEvent, unlinkPr } from "../src/core/ops.js";
 import { fold } from "../src/core/state.js";
 import { readEvents } from "../src/core/store.js";
 import { freshHome } from "./helpers.js";
@@ -75,5 +75,61 @@ describe("the human's turn on an agent's pull request", () => {
     expect(turns(cache([status(1)], 0))).toEqual({ 1: "-" });
     fs.writeFileSync(path.join(home, "config.json"), JSON.stringify({ github: { turnMinutes: 0 } }));
     expect(turns(cache([status(1)], 0))).toEqual({ 1: "merge" });
+  });
+});
+
+describe("whose merge it is", () => {
+  it("is the human's only in a repository they run; a review asked of them is theirs anywhere", () => {
+    for (const role of [undefined, "ADMIN", "MAINTAIN"]) {
+      expect(humanTurn("merge", false, role)).toBe("merge");
+      expect(humanTurn("no reviewer", false, role)).toBe("review");
+    }
+    for (const role of ["WRITE", "TRIAGE", "READ"]) {
+      expect(humanTurn("merge", false, role)).toBeUndefined();
+      expect(humanTurn("no reviewer", false, role)).toBeUndefined();
+      expect(humanTurn("review", true, role)).toBe("review");
+    }
+  });
+
+  it("leaves a pull request in someone else's repository waiting on its owner", () => {
+    linkPr({ pr: parsePrRef("acme/game#1")!, session: "aaaa1111-0001" });
+    linkPr({ pr: parsePrRef("acme/game#2")!, session: "aaaa1111-0001" });
+    expect(turns(cache([status(1, { permission: "WRITE" }), status(2, { permission: "ADMIN" })]))).toEqual({ 1: "-", 2: "merge" });
+  });
+});
+
+describe("ignoring a pull request on the human's turn", () => {
+  const view = (c: GithubCache) => prViews(c, fold(readEvents()), [], NOW)[0]!;
+
+  it("takes it off their turn and out of stuck until someone reviews or comments", () => {
+    const ref = parsePrRef("acme/game#1")!;
+    linkPr({ pr: ref, session: "aaaa1111-0001" });
+    fs.writeFileSync(path.join(home, "config.json"), JSON.stringify({ github: { stallHours: { merge: 1 } } }));
+    const c = cache([status(1)], 600);
+    expect(view(c)).toMatchObject({ yourTurn: "merge", stalled: true });
+    ignorePr(ref.key, true);
+    expect(view(c)).toMatchObject({ yourTurn: undefined, ignored: true, stalled: false });
+    // CI running again is not someone turning to the human
+    prEvent(ref, "ci_passed");
+    expect(view(c).ignored).toBe(true);
+    prEvent(ref, "commented", { by: "kim" });
+    expect(view(c)).toMatchObject({ yourTurn: "merge", ignored: undefined });
+  });
+
+  it("can be taken back, and says so when there is nothing to take back", () => {
+    const ref = parsePrRef("acme/game#1")!;
+    linkPr({ pr: ref, session: "aaaa1111-0001" });
+    expect(() => ignorePr(ref.key, false)).toThrow(/not ignored/);
+    ignorePr(ref.key, true);
+    ignorePr(ref.key, false);
+    expect(view(cache([status(1)])).yourTurn).toBe("merge");
+  });
+
+  it("is also what unlinking a pull request the human's log or repository would count does", () => {
+    const ref = parsePrRef("acme/game#1")!;
+    linkPr({ pr: ref, session: "aaaa1111-0001" });
+    unlinkPr(ref.key);
+    const runs = [{ id: "aaaa1111-0001", createdPrs: [ref.url] }] as unknown as Parameters<typeof prViews>[2];
+    expect(prViews(cache([status(1)]), fold(readEvents()), runs, NOW)[0]!.yourTurn).toBeUndefined();
   });
 });

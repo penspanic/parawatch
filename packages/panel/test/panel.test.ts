@@ -756,4 +756,25 @@ describe("an agent's pull request waiting on the human", () => {
       ["1 open pull request waiting on others", "1"],
     ]);
   });
+
+  it("can be ignored when it is not the human's, and brought back", () => {
+    backend.ignorePr = vi.fn(async () => {});
+    mount(
+      snapshot({
+        prs: [
+          pr({ number: 7, title: "Ready to merge", waitingOn: "merge", yourTurn: "merge", session: "s1" }),
+          pr({ number: 9, title: "Theirs to merge", waitingOn: "merge", ignored: true, session: "s1" }),
+        ],
+      }),
+    );
+    const ignore = sec("yourturn")!.querySelector<HTMLButtonElement>(".pw-issue-aside")!;
+    expect(ignore.title).toMatch(/^Ignore/);
+    ignore.click();
+    expect(backend.ignorePr).toHaveBeenCalledWith("github.com/acme/app#7", true);
+    // an ignored one waits on others, quietly, with a way back
+    const row = sec("waiting")!.querySelector<HTMLElement>('[data-pr="github.com/acme/app#9"]')!;
+    expect(row.querySelector(".pw-pr-wait")?.textContent).toBe("merge, ignored");
+    row.querySelector<HTMLButtonElement>(".pw-issue-aside")!.click();
+    expect(backend.ignorePr).toHaveBeenCalledWith("github.com/acme/app#9", false);
+  });
 });

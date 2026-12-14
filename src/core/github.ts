@@ -149,6 +149,8 @@ export interface PrStatus {
   updatedAt: string;
   mine: boolean;
   reviewRequested: boolean;
+  /** the human's role in the repository (ADMIN, MAINTAIN, WRITE, ...); absent in readings from before it was read */
+  permission?: string;
 }
 
 /** An open issue assigned to the human, a reduced copy of what GitHub reports. */
@@ -339,7 +341,7 @@ function whoReads(): string {
 const FIELDS = (withQueue: boolean) => `
   number title url state isDraft mergeable reviewDecision updatedAt
   author { login }
-  repository { nameWithOwner }
+  repository { nameWithOwner viewerPermission }
   reviewRequests(first: 20) { nodes { requestedReviewer { ... on User { login } ... on Team { name } ... on Bot { login } ... on Mannequin { login } } } }
   latestReviews(first: 30) { nodes { author { login } state submittedAt } }
   comments { totalCount }
@@ -422,6 +424,7 @@ function toStatus(host: string, node: Obj, viewer: string, asked: boolean): PrSt
     updatedAt: s(node.updatedAt) ?? new Date().toISOString(),
     mine: Boolean(viewer) && author === viewer,
     reviewRequested: asked,
+    permission: s(o(node.repository).viewerPermission),
   };
 }
 
@@ -618,14 +621,18 @@ export function waitingOn(p: PrStatus): { what: string; who?: string[] } {
 }
 
 /**
- * Whether a pull request in this state waits on the human: green and ready to merge, needing a
- * review nobody was asked for, or asking the human for one. A draft, CI, a conflict, requested
- * changes or a merge queue wait on someone else.
+ * Whether a pull request in this state waits on the human: asking them for a review, or green and
+ * ready to merge or needing a review nobody was asked for, in a repository they run (admin or
+ * maintainer). In someone else's repository, where they can only write, the merge and the choice
+ * of reviewer are the owner's. A draft, CI, a conflict, requested changes or a merge queue wait on
+ * someone else.
  */
-export function humanTurn(waiting: string, reviewRequested: boolean): "review" | "merge" | undefined {
+export function humanTurn(waiting: string, reviewRequested: boolean, permission?: string): "review" | "merge" | undefined {
+  if (waiting === "review" && reviewRequested) return "review";
+  const runs = permission === undefined || permission === "ADMIN" || permission === "MAINTAIN";
+  if (!runs) return undefined;
   if (waiting === "merge") return "merge";
   if (waiting === "no reviewer") return "review";
-  if (waiting === "review" && reviewRequested) return "review";
   return undefined;
 }
 
@@ -1076,11 +1083,15 @@ export function prViews(cache: GithubCache, state: State, runs: Run[], now = Dat
       // not the PR's project for routing its news: no session took it on
       const inProject = p.mine ? repos.get(`${p.host}/${p.repo}`.toLowerCase()) : undefined;
       const project = link?.project ?? claim?.project ?? run?.project;
-      const turn = humanTurn(w.what, p.reviewRequested);
-      const agents = Boolean(link || created.has(p.key) || inProject);
+      const turn = humanTurn(w.what, p.reviewRequested, p.permission);
+      // a pull request someone unlinked on purpose is set aside, not the human's turn
+      const agents = Boolean(link || ((created.has(p.key) || inProject) && !state.unlinked.has(p.key)));
       const selfMerging = [project, inProject].some((x) => x && cfg.agentsMerge.includes(x));
       // an agent's pull request that has waited on the human long enough
-      const yourTurn = turn && agents && !selfMerging && now - Date.parse(since) >= cfg.turnMinutes * 60_000 ? turn : undefined;
+      const due = turn && agents && !selfMerging && now - Date.parse(since) >= cfg.turnMinutes * 60_000;
+      // the human said it is not theirs: it neither asks for them nor counts as stuck
+      const ignored = state.ignoredPrs.has(p.key);
+      const yourTurn = due && !ignored ? turn : undefined;
       return {
         key: p.key,
         url: p.url,
@@ -1093,7 +1104,7 @@ export function prViews(cache: GithubCache, state: State, runs: Run[], now = Dat
         waitingOn: w.what,
         who: w.who,
         since,
-        stalled: limit !== undefined && now - Date.parse(since) > limit * 3_600_000,
+        stalled: !ignored && limit !== undefined && now - Date.parse(since) > limit * 3_600_000,
         reviewRequested: p.reviewRequested,
         mine: p.mine,
         session,
@@ -1101,6 +1112,7 @@ export function prViews(cache: GithubCache, state: State, runs: Run[], now = Dat
         project,
         task: link?.task ?? claim?.task ?? run?.task,
         yourTurn,
+        ignored: ignored || undefined,
       };
     })
     .sort((a, b) => Number(b.stalled) - Number(a.stalled) || a.since.localeCompare(b.since));
