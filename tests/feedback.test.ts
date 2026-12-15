@@ -662,12 +662,14 @@ describe("waits per session", () => {
     fs.mkdirSync(dir, { recursive: true });
     fs.writeFileSync(path.join(dir, "local_x1.json"), JSON.stringify({ sessionId: "local_x1", cliSessionId: sessions[2], isArchived: true }));
     for (const c of [done, archived, live]) answerCard(c.id, { comment: "yes" });
+    prEvent(parsePrRef("acme/app#1")!, "ci_failed");
     prEvent(parsePrRef("acme/app#1")!, "merged");
     const got = read(sessions[1]!);
-    // the merged pull request needs no one, so only its owner hears of it
+    // the merged pull request needs no one, so only its owner hears of it: the merge, and the CI
+    // run from before it
     expect(got.map((i) => i.card?.id ?? i.pr?.ref.number)).toEqual([done.id, archived.id]);
     // the session itself still gets its own news; what another ended session left is the lead's
-    expect(read(sessions[0]!).map((i) => i.card?.id ?? i.pr?.ref.number)).toEqual([done.id, 1]);
+    expect(read(sessions[0]!).map((i) => i.card?.id ?? i.pr?.ref.number)).toEqual([done.id, 1, 1]);
     // and a wait on the project counts as listening for those cards
     const stop = startListening({ consumer: sessionConsumer(sessions[1]!), project: "bugs", session: sessions[1], scope: "session" });
     const state = fold(readEvents());

@@ -202,6 +202,9 @@ describe("cli: projects and the hook", () => {
     const out = JSON.parse(ok(["hook", "claude-code"], { input }));
     expect(out.hookSpecificOutput.hookEventName).toBe("UserPromptSubmit");
     expect(out.hookSpecificOutput.additionalContext).toContain("c1");
+    // what the hook told the session is delivered: not again at the next prompt, nor to its wait
+    expect(ok(["hook", "claude-code"], { input })).toBe("");
+    expect(ok(["inbox"], { session: s })).toBe("");
     expect(pw(["hook", "vim"])).toMatchObject({ code: 1 });
   });
 

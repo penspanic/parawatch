@@ -637,7 +637,13 @@ export function inboxFrom(events: PwEvent[], after: Position | number, filter: I
   const answerNo = new Map<string, number>();
   const ended = filter.ended ?? endedSessions(state);
   const lead = leadOf(state, ended);
+  // pull requests merged or closed by the end of the log: news from before that, a CI run while it
+  // was open, needs no one but its owner either
   const finished = new Set<string>();
+  for (const ev of events) {
+    if (ev.type !== "pr.change") continue;
+    if (ev.change === "merged" || ev.change === "closed") finished.add(ev.pr.key);
+  }
   // a card handed to this reader comes with its last answer; the answers before it are not repeated
   const handedAt = new Map<string, number>();
   if (filter.session) {
@@ -676,8 +682,6 @@ export function inboxFrom(events: PwEvent[], after: Position | number, filter: I
       continue;
     }
     if (ev.type === "pr.change") {
-      const wasOver = finished.has(ev.pr.key);
-      if (ev.change === "merged" || ev.change === "closed") finished.add(ev.pr.key);
       const k = `${ev.pr.key}|${ev.change}|${ev.text ?? ""}`;
       const prev = reported.get(k);
       const at = Date.parse(ev.ts);
@@ -688,7 +692,7 @@ export function inboxFrom(events: PwEvent[], after: Position | number, filter: I
       if (!link || filter.card || !inScope(link.session, link.project, filter, ended, lead)) continue;
       // a merged or closed pull request whose owner has ended needs no one: its news, the merge
       // itself and the bot comments after it, stays on the pull request
-      if (filter.session && !sameSession(link.session, filter.session) && (wasOver || finished.has(ev.pr.key))) continue;
+      if (filter.session && !sameSession(link.session, filter.session) && finished.has(ev.pr.key)) continue;
       out.push({ seq: ev.seq, dev: ev.dev, at: ev.ts, kind: "pr", by: ev.by ?? ev.source, pr: { ref: ev.pr, change: ev.change, title: ev.title, text: ev.text, project: link.project } });
       continue;
     }

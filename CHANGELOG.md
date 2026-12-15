@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- News the Claude Code hook adds to a turn is delivered: the `Stop` hook no longer wakes the session with the same lines at the end of that turn, and its `wait` does not give them again. Before, the hook only peeked, so news shown at a prompt came back when the turn ended.
+- News from before a pull request was merged or closed (a CI run while it was open) no longer reaches the project's lead when the session that opened it has ended, as the merge itself already did not.
+
 ## 0.3.47 (2026-12-15)
 
 - A Claude Code session that ended its turn without a wait is woken by its news: an answer on its card, or news on its pull request, starts a turn in it with the lines `parawatch wait` prints. It takes a `Stop` hook, `parawatch hook claude-code --rewake` with `asyncRewake` (see docs/agents.md), which waits in the background after each turn while the session has something in parawatch. Checked in the Claude desktop app (#108).
