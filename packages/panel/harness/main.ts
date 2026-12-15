@@ -18,6 +18,7 @@ const swatch = (label: string, hue: number) =>
 
 /** the human picked a lead for "tools" */
 let ignoredPr = false;
+let seenPr = false;
 let strandedPrsLed = false;
 
 const cards: Card[] = [
@@ -288,7 +289,7 @@ async function load(): Promise<Snapshot> {
             project: "game",
             session: "lead-game",
             sessionTitle: "Game Director",
-            ...(ignoredPr ? { ignored: true } : { yourTurn: "merge" as const }),
+            ...(ignoredPr ? { ignored: true } : { yourTurn: "merge" as const, seen: seenPr || undefined }),
           },
           {
             key: "github.com/example/game#101",
@@ -508,6 +509,10 @@ const backend: Backend = {
     const r = fakeRuns.find((x) => x.id === session);
     if (r) r.role = "lead";
     strandedPrsLed = true;
+  },
+  prsSeen: async (keys) => {
+    log(`seen ${keys.join(" ")}`);
+    seenPr = true;
   },
   ignorePr: async (key, ignore) => {
     log(`${ignore ? "ignore" : "unignore"} ${key}`);

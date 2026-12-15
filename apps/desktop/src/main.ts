@@ -8,7 +8,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { app, autoUpdater as squirrel, BrowserWindow, clipboard, dialog, ipcMain, Menu, nativeImage, nativeTheme, Notification, protocol, shell, systemPreferences, Tray } from "electron";
 import { readClient, recordClient, versionSkew } from "../../../src/core/clients.js";
-import { answerCard, dismissCard, endedSessions, hideRun, holdListeners, makeLead, readState, releaseListeners, ignorePr, setIssueAside, UserError } from "../../../src/core/ops.js";
+import { answerCard, dismissCard, endedSessions, hideRun, holdListeners, makeLead, readState, releaseListeners, ignorePr, markPrsSeen, setIssueAside, UserError } from "../../../src/core/ops.js";
 import { CodexWaker, thisMachine } from "../../../src/core/codexWake.js";
 import { cardContextLine, inAppUrl, resolveGoto } from "../../../src/core/desktop.js";
 import { followEvents } from "../../../src/core/follow.js";
@@ -927,6 +927,11 @@ function registerIpc(): void {
   });
   ipcMain.handle("pw:pr-ignore", (_e, key: string, ignore: boolean) => {
     ignorePr(key, ignore);
+    refresh();
+  });
+  ipcMain.handle("pw:prs-seen", (_e, keys: string[]) => {
+    if (!Array.isArray(keys) || keys.some((k) => typeof k !== "string")) return;
+    markPrsSeen(keys);
     refresh();
   });
   ipcMain.handle("pw:deploy-decide", async (_e, key: string, decision: "approved" | "rejected") => {

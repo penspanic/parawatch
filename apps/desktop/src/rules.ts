@@ -11,10 +11,10 @@ const KIND_WORD: Record<Card["kind"], string> = { decide: "Decide", try: "Try", 
 
 /**
  * What needs the human now: open cards that are not to-dos, deployments waiting for approval, and
- * agents' pull requests waiting on their review or merge.
+ * agents' pull requests waiting on their review or merge that they have not seen yet.
  */
 export function needsYou(s: Snapshot | undefined): number {
-  return (s?.cards.filter((c) => c.status === "open" && c.kind !== "todo").length ?? 0) + (s?.deploys?.length ?? 0) + (s?.prs?.filter((p) => p.yourTurn).length ?? 0);
+  return (s?.cards.filter((c) => c.status === "open" && c.kind !== "todo").length ?? 0) + (s?.deploys?.length ?? 0) + (s?.prs?.filter((p) => p.yourTurn && !p.seen).length ?? 0);
 }
 
 export function toDo(s: Snapshot | undefined): number {
@@ -82,7 +82,8 @@ export function newlyYourTurn(s: Snapshot | undefined, seen: Set<string>, now = 
   for (const p of s.prs) {
     if (p.draft) continue;
     open.add(p.key);
-    if (!p.yourTurn || seen.has(p.key)) continue;
+    // seen already (here, on another machine, before a restart): nothing new to tell
+    if (!p.yourTurn || p.seen || seen.has(p.key)) continue;
     seen.add(p.key);
     out.push({
       title: `${p.repo.split("/")[1]}#${p.number} · waits for your ${p.yourTurn}`,
