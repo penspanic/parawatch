@@ -295,6 +295,9 @@ export function layoutMedia(row: HTMLElement): void {
 }
 
 /** What a pull request waits on, as its row and a lane's chip say it. */
+/** how long a new pull request on the human's turn must be on screen to count as seen */
+const SEEN_AFTER_MS = 2000;
+
 function prWait(p: PrView): string {
   const review = p.reviewRequested && !p.mine;
   if (p.ignored) return `${p.waitingOn}, ignored`;
@@ -383,6 +386,8 @@ export class Panel {
   private chat?: ChatPane;
   private chatDrafts = new Map<string, string>();
 
+  private seenTimer?: ReturnType<typeof setTimeout>;
+
   constructor(
     private root: HTMLElement,
     private backend: Backend,
@@ -398,6 +403,12 @@ export class Panel {
     this.agentsEl = el("div", "pw-agents", undefined, this.feedEl);
     this.cardsEl = el("div", "pw-cards", undefined, this.feedEl);
     this.holdForTheHuman();
+    // a pull request on the human's turn is seen once the window is in front and it is on screen
+    const look = () => this.watchSeen();
+    window.addEventListener("focus", look);
+    document.addEventListener("visibilitychange", look);
+    this.feedEl.addEventListener("scroll", look, { passive: true });
+    root.addEventListener("scroll", look, { passive: true });
     this.layout();
     this.sizer.observe(root);
     this.renderHead();
@@ -457,6 +468,36 @@ export class Panel {
     }
     this.renderAgents(now);
     this.renderBoard(now);
+    this.watchSeen();
+  }
+
+  /**
+   * A pull request on the human's turn that they have not seen is marked red, and counts in the
+   * badge, until it has been on screen for a moment in the window they are using. Then it is told
+   * as seen and stays as it is, without the mark.
+   */
+  private watchSeen(): void {
+    if (this.seenTimer) clearTimeout(this.seenTimer);
+    this.seenTimer = undefined;
+    if (!this.backend.prsSeen) return;
+    const shown = () => {
+      if (document.visibilityState !== "visible" || !document.hasFocus()) return [];
+      const view = { h: window.innerHeight || document.documentElement.clientHeight, w: window.innerWidth || document.documentElement.clientWidth };
+      return [...this.cardsEl.querySelectorAll<HTMLElement>(".pw-pr.is-unseen")]
+        .filter((row) => {
+          if (!row.getClientRects().length) return false; // in a folded section
+          const r = row.getBoundingClientRect();
+          return r.bottom > 0 && r.top < view.h && r.right > 0 && r.left < view.w;
+        })
+        .map((row) => row.dataset.pr!)
+        .filter(Boolean);
+    };
+    if (!shown().length) return;
+    this.seenTimer = setTimeout(() => {
+      this.seenTimer = undefined;
+      const keys = shown();
+      if (keys.length) void this.backend.prsSeen!(keys).then(() => this.host.refresh(), () => undefined);
+    }, SEEN_AFTER_MS);
   }
 
   /** Board, feed, or both side by side, by the window's width and the human's pick. */
@@ -688,7 +729,9 @@ export class Panel {
     if (strandedN) this.jumpTo(this.badge(row, "life-buoy", strandedN, `${strandedN} with no session to act on ${strandedN === 1 ? "it" : "them"}: pick a lead`, "pw-asks"), '[data-sec="stranded"]');
     const reviews = s?.prs?.filter((p) => p.reviewRequested && !p.mine && !p.yourTurn).length ?? 0;
     const turn = s?.prs?.filter((p) => p.yourTurn).length ?? 0;
-    if (turn) this.jumpTo(this.badge(row, "git-pull-request", turn, `${turn} pull request${turn === 1 ? "" : "s"} waiting for your review or merge`, "pw-asks"), '[data-sec="yourturn"]');
+    const unseen = s?.prs?.filter((p) => p.yourTurn && !p.seen).length ?? 0;
+    const turnTip = `${turn} pull request${turn === 1 ? "" : "s"} waiting for your review or merge${unseen ? `, ${unseen} new` : ""}`;
+    if (turn) this.jumpTo(this.badge(row, "git-pull-request", turn, turnTip, unseen ? "pw-asks pw-unseen" : "pw-asks"), '[data-sec="yourturn"]');
     if (reviews) this.jumpTo(this.badge(row, "eye", reviews, `${reviews} pull request${reviews === 1 ? "" : "s"} asking for your review`, "pw-chip-review"), '[data-sec="reviews"]');
     const deploys = s?.deploys?.length ?? 0;
     if (deploys) this.jumpTo(this.badge(row, "rocket", deploys, `${deploys} deployment${deploys === 1 ? "" : "s"} waiting for your approval`, "pw-asks"), '[data-sec="deploys"]');
@@ -747,7 +790,7 @@ export class Panel {
     const cards = this.snapshot?.cards ?? [];
     const s = this.snapshot;
     const asks = (s?.runs ?? []).filter((r) => r.asks).map((r) => [r.id, this.nameOf(r), r.asks!.text]);
-    const prs = (s?.prs ?? []).map((p) => [p.key, p.waitingOn, p.since, p.stalled, p.sessionTitle, p.title, p.lead, p.unrouted, p.yourTurn, p.ignored]);
+    const prs = (s?.prs ?? []).map((p) => [p.key, p.waitingOn, p.since, p.stalled, p.sessionTitle, p.title, p.lead, p.unrouted, p.yourTurn, p.ignored, p.seen]);
     const ls = (s?.listeners ?? []).map((l) => [l.pid, l.project, l.card]);
     const issues = (s?.issues ?? []).map((i) => [i.key, i.title, i.aside, i.assignedAt, i.lastOther?.at, i.project]);
     const inbox = (s?.inbox ?? []).map((t) => [t.key, t.at, t.by]);
@@ -839,12 +882,20 @@ export class Panel {
     const deploys = this.snapshot?.deploys ?? [];
     if (yourTurn.length) {
       // an agent's pull request ready for the human: merging or reviewing it on GitHub clears it
-      const body = this.foldGroup(root, "yourturn", "", false, {
-        tile: "git-pull-request",
-        tone: "asks",
-        count: yourTurn.length,
-        label: `Your turn: ${yourTurn.length} pull request${yourTurn.length === 1 ? "" : "s"} waiting for your review or merge`,
-      });
+      const unseen = yourTurn.filter((p) => !p.seen).length;
+      const body = this.foldGroup(
+        root,
+        "yourturn",
+        "",
+        false,
+        {
+          tile: "git-pull-request",
+          tone: "asks",
+          count: yourTurn.length,
+          label: `Your turn: ${yourTurn.length} pull request${yourTurn.length === 1 ? "" : "s"} waiting for your review or merge${unseen ? `, ${unseen} new` : ""}`,
+        },
+        unseen ? (head) => (el("span", "pw-unseen-n", String(unseen), head).title = `${unseen} you have not seen yet`) : undefined,
+      );
       for (const p of yourTurn) body.appendChild(this.prRow(p, now));
     }
     if (deploys.length) {
@@ -2404,7 +2455,7 @@ export class Panel {
   }
 
   private prRow(p: PrView, now: number): HTMLElement {
-    const row = el("div", `pw-pr${p.stalled ? " is-stuck" : ""}`);
+    const row = el("div", `pw-pr${p.stalled ? " is-stuck" : ""}${p.yourTurn && !p.seen ? " is-unseen" : ""}`);
     row.dataset.pr = p.key;
     row.dataset.focus = `pr:${p.key}`;
     const top = el("div", "pw-pr-top", undefined, row);

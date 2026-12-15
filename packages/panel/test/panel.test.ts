@@ -752,9 +752,47 @@ describe("an agent's pull request waiting on the human", () => {
     // one count for the human's turn, apart from the one for pull requests waiting on others
     const counts = [...head().querySelectorAll<HTMLElement>('.pw-badge [data-icon="git-pull-request"]')].map((i) => [i.parentElement!.title, i.parentElement!.querySelector(".pw-badge-n")?.textContent]);
     expect(counts).toEqual([
-      ["1 pull request waiting for your review or merge", "1"],
+      ["1 pull request waiting for your review or merge, 1 new", "1"],
       ["1 open pull request waiting on others", "1"],
     ]);
+  });
+
+  it("is marked red until it has been on screen in the window in front, then stays as it is", async () => {
+    vi.useFakeTimers();
+    try {
+      backend.prsSeen = vi.fn(async () => {});
+      const focus = vi.spyOn(document, "hasFocus").mockReturnValue(true);
+      const one = pr({ number: 7, title: "Ready to merge", waitingOn: "merge", yourTurn: "merge", session: "s1" });
+      mount(snapshot({ prs: [one] }));
+      const row = () => sec("yourturn")!.querySelector<HTMLElement>(".pw-pr")!;
+      expect(row().classList.contains("is-unseen")).toBe(true);
+      expect(sec("yourturn")!.querySelector(".pw-unseen-n")?.textContent).toBe("1");
+      expect(head().querySelector(".pw-badge.pw-unseen")).not.toBeNull();
+      // jsdom lays nothing out: give the row a place on screen
+      row().getClientRects = () => [{}] as unknown as DOMRectList;
+      row().getBoundingClientRect = () => ({ top: 100, bottom: 160, left: 0, right: 300 }) as DOMRect;
+      // the window is not in front: not seen
+      focus.mockReturnValue(false);
+      window.dispatchEvent(new Event("focus"));
+      vi.advanceTimersByTime(5000);
+      expect(backend.prsSeen).not.toHaveBeenCalled();
+      // in front, on screen for a moment: seen
+      focus.mockReturnValue(true);
+      window.dispatchEvent(new Event("focus"));
+      vi.advanceTimersByTime(1000);
+      expect(backend.prsSeen).not.toHaveBeenCalled();
+      vi.advanceTimersByTime(1500);
+      expect(backend.prsSeen).toHaveBeenCalledWith(["github.com/acme/app#7"]);
+      // seen: shown as before, without the red
+      mount(snapshot({ prs: [{ ...one, seen: true }] }));
+      expect(row().classList.contains("is-unseen")).toBe(false);
+      expect(sec("yourturn")!.querySelector(".pw-unseen-n")).toBeNull();
+      expect(head().querySelector(".pw-badge.pw-unseen")).toBeNull();
+      expect(sec("yourturn")!.textContent).toContain("Ready to merge");
+      focus.mockRestore();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("can be ignored when it is not the human's, and brought back", () => {

@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- A pull request on your turn is marked red until you have seen it: a red dot on its row and a red count on its section and in the header, like the app's badge. Once it has been on screen for a moment in the window in front, it counts as seen on every machine: it stays under "Your turn" as before, but leaves the menu bar badge and does not notify again, also after a restart. A review, an approval, requested changes or a comment makes it new again.
+
 ## 0.3.44 (2026-12-14)
 
 - A pull request on your turn that is not yours can be ignored: the Ignore button on its row, or `parawatch pr ignore <url>`. It leaves "Your turn", stops counting as stuck and notifies no more, and waits with the others marked "ignored" until someone reviews or comments on it; the same button, or `--undo`, brings it back.

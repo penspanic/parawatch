@@ -342,6 +342,8 @@ export type EventBody =
    */
   | { type: "pr.ignore"; pr: string }
   | { type: "pr.unignore"; pr: string }
+  /** the human saw a pull request on their turn: it stops counting in the badge until there is news on it */
+  | { type: "pr.seen"; pr: string }
   /** left in a single-machine log that moved to a shared folder, so older copies stop writing to it */
   | { type: "store.moved"; to: string };
 
@@ -440,6 +442,8 @@ export interface PrView {
   yourTurn?: "review" | "merge";
   /** the human said it is not theirs to review or merge: not their turn, not stuck, until someone reviews or comments */
   ignored?: boolean;
+  /** on the human's turn and already seen by them: shown as usual, but no longer counted or marked as new */
+  seen?: boolean;
   session?: string;
   sessionTitle?: string;
   project?: string;

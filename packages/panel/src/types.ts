@@ -37,6 +37,8 @@ export interface Backend {
   issueAside?(key: string, aside: boolean): Promise<void>;
   /** Say a pull request on the human's turn is not theirs (someone else reviews or merges it), or take that back. Hosts without it show no button. */
   ignorePr?(key: string, ignore: boolean): Promise<void>;
+  /** The human saw these pull requests on their turn: they stop being marked new and counted in the badge. Hosts without it never mark them seen. */
+  prsSeen?(keys: string[]): Promise<void>;
   /** Mark a GitHub notification read, on GitHub too. Hosts without it show no button. */
   inboxDone?(key: string): Promise<void>;
   /** Approve or reject a deployment waiting for the human. Hosts without it show only the link. */

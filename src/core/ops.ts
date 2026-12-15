@@ -2,7 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { UserError } from "./errors.js";
 import { buildMedia, parseAttach, type AttachSpec, type MediaFlags } from "./media.js";
-import { advance, appendEvent, attachmentsDir, deviceName, eventsDir, homeDir, isAfter, readCursor, readEvents, sharedDir, writeCursor, type Position } from "./store.js";
+import { advance, appendEvent, appendLocked, attachmentsDir, deviceName, eventsDir, homeDir, isAfter, readCursor, readEvents, sharedDir, withLock, writeCursor, type Position } from "./store.js";
 import { archivedSessions } from "./desktop.js";
 import { findId, fold, nextId, sessionTitle, type State } from "./state.js";
 import { collectRuns } from "./runs.js";
@@ -506,6 +506,13 @@ export function ignorePr(key: string, ignore: boolean): void {
   const state = readState();
   if (!ignore && !state.ignoredPrs.has(key)) throw new UserError(`${key} is not ignored`);
   appendEvent(() => (ignore ? { type: "pr.ignore", pr: key } : { type: "pr.unignore", pr: key }));
+}
+
+/** The human saw these pull requests on their turn; the ones already seen are left alone. */
+export function markPrsSeen(keys: string[]): void {
+  const state = readState();
+  const fresh = [...new Set(keys)].filter((k) => !state.seenPrs.has(k));
+  if (fresh.length) withLock(() => appendLocked(() => fresh.map((k) => ({ type: "pr.seen" as const, pr: k }))));
 }
 
 /** Something another tool saw on a PR (a merge bot, a ticket system), recorded like GitHub's own. */

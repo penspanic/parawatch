@@ -1113,6 +1113,7 @@ export function prViews(cache: GithubCache, state: State, runs: Run[], now = Dat
         task: link?.task ?? claim?.task ?? run?.task,
         yourTurn,
         ignored: ignored || undefined,
+        seen: (yourTurn && state.seenPrs.has(p.key)) || undefined,
       };
     })
     .sort((a, b) => Number(b.stalled) - Number(a.stalled) || a.since.localeCompare(b.since));

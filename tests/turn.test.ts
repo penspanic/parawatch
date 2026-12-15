@@ -2,7 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { beforeEach, describe, expect, it } from "vitest";
 import { humanTurn, parsePrRef, prViews, type GithubCache, type PrStatus } from "../src/core/github.js";
-import { addProject, claimSession, ignorePr, linkPr, prEvent, unlinkPr } from "../src/core/ops.js";
+import { addProject, claimSession, ignorePr, linkPr, markPrsSeen, prEvent, unlinkPr } from "../src/core/ops.js";
 import { fold } from "../src/core/state.js";
 import { readEvents } from "../src/core/store.js";
 import { freshHome } from "./helpers.js";
@@ -131,5 +131,32 @@ describe("ignoring a pull request on the human's turn", () => {
     unlinkPr(ref.key);
     const runs = [{ id: "aaaa1111-0001", createdPrs: [ref.url] }] as unknown as Parameters<typeof prViews>[2];
     expect(prViews(cache([status(1)]), fold(readEvents()), runs, NOW)[0]!.yourTurn).toBeUndefined();
+  });
+});
+
+describe("seeing a pull request on the human's turn", () => {
+  const view = (c: GithubCache) => prViews(c, fold(readEvents()), [], NOW)[0]!;
+
+  it("marks it seen until someone reviews or comments on it, and is told once", () => {
+    const ref = parsePrRef("acme/game#1")!;
+    linkPr({ pr: ref, session: "aaaa1111-0001" });
+    const c = cache([status(1)]);
+    expect(view(c)).toMatchObject({ yourTurn: "merge", seen: undefined });
+    markPrsSeen([ref.key, ref.key]);
+    markPrsSeen([ref.key]);
+    expect(readEvents().filter((e) => e.type === "pr.seen")).toHaveLength(1);
+    expect(view(c)).toMatchObject({ yourTurn: "merge", seen: true });
+    // CI running again is nothing new for the human
+    prEvent(ref, "ci_passed");
+    expect(view(c).seen).toBe(true);
+    prEvent(ref, "approved", { by: "kim" });
+    expect(view(c).seen).toBeUndefined();
+  });
+
+  it("says nothing of pull requests that are not on the human's turn", () => {
+    const ref = parsePrRef("acme/game#3")!;
+    linkPr({ pr: ref, session: "aaaa1111-0001" });
+    markPrsSeen([ref.key]);
+    expect(view(cache([status(3, { ci: "PENDING" })])).seen).toBeUndefined();
   });
 });

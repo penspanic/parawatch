@@ -189,6 +189,14 @@ describe("an agent's pull request waiting on the human", () => {
     expect(newlyYourTurn(s, seen, now)).toHaveLength(1);
   });
 
+  it("stops counting in the badge and alerting once the human has seen it", async () => {
+    const { newlyYourTurn } = await import("../src/rules.js");
+    const seenOne = { ...snap([]), prs: [{ ...view, seen: true }] } as Snapshot;
+    expect(needsYou(seenOne)).toBe(0);
+    // seen on another machine, or before the app restarted: no alert here either
+    expect(newlyYourTurn(seenOne, new Set(), now)).toEqual([]);
+  });
+
   it("is not told again as stuck", async () => {
     const { newlyStuck } = await import("../src/rules.js");
     expect(newlyStuck({ ...snap([]), prs: [{ ...view, stalled: true }] } as Snapshot, new Set())).toEqual([]);
