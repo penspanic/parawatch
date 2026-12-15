@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.3.48 (2026-12-16)
 
 - News the Claude Code hook adds to a turn is delivered: the `Stop` hook no longer wakes the session with the same lines at the end of that turn, and its `wait` does not give them again. Before, the hook only peeked, so news shown at a prompt came back when the turn ended.
 - News from before a pull request was merged or closed (a CI run while it was open) no longer reaches the project's lead when the session that opened it has ended, as the merge itself already did not.
