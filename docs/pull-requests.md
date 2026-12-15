@@ -69,6 +69,8 @@ Everything that changed on pull requests and issues in the last day, newest firs
 }
 ```
 
+GitHub is read every `intervalMinutes`. To see a merge or a review you just made without waiting, press Refresh at the top of the desktop app (it reads GitHub at once, at most every 15 seconds) or run `parawatch pr sync`.
+
 `PARAWATCH_GITHUB=0` turns it off for one command.
 
 Each process finds `gh` on its own `PATH`, or else in the usual install folders (Homebrew, `/usr/local/bin`, `GitHub CLI` under Program Files on Windows). An app opened from Finder does not get the shell's `PATH`; set `cli` when `gh` lives somewhere else. A reading that fails leaves the last good one in place, so another process whose `gh` works reads at once, and pull request news keeps coming. While no reader gets through, the app shows "GitHub is not being read" at the top, `status` says so at the end, and `doctor` names the process that failed and why.

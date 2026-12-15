@@ -150,6 +150,9 @@ function hostChats(): void {
 /** stuck pull requests and jobs already reported; the first look only learns them */
 const stuck = new Set<string>();
 /** agents' pull requests already told as waiting on the human's review or merge */
+/** when the Refresh button last read GitHub; pressing it again sooner only redraws */
+let lastReload = 0;
+const RELOAD_EVERY_MS = 15_000;
 const turns = new Set<string>();
 let stuckPrimed = false;
 let githubTimer: NodeJS.Timeout | undefined;
@@ -907,6 +910,14 @@ function registerIpc(): void {
     return latest;
   });
   ipcMain.handle("pw:refresh", () => refresh());
+  // the Refresh button: read GitHub now instead of at the next interval, at most every few seconds
+  ipcMain.handle("pw:reload", async () => {
+    if (Date.now() - lastReload >= RELOAD_EVERY_MS) {
+      lastReload = Date.now();
+      await syncGithub({ state: readState(), force: true });
+    }
+    refresh();
+  });
   ipcMain.handle("pw:prefs", () => prefs());
   ipcMain.handle("pw:set-pref", (_e, key: keyof Prefs, value: unknown) => setPref(key, value));
   ipcMain.handle("pw:answer", (_e, card: string, reply: { choice?: number; comment?: string; attach?: string[] }) => {

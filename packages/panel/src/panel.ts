@@ -18,6 +18,8 @@ export interface PanelHost {
   notice(message: string, copy?: string): void;
   /** Ask for a fresh snapshot now. */
   refresh(): void;
+  /** Read the sources again now (GitHub too), then refresh; the Refresh button. Hosts without it only refresh. */
+  reload?(): Promise<void>;
   /** Add the host's own controls to the end of the status row (the desktop app's settings). */
   decorateHead?(row: HTMLElement): void;
 }
@@ -757,7 +759,19 @@ export class Panel {
     btn.setAttribute("aria-label", "Refresh");
     btn.title = "Refresh";
     this.host.icon(btn, "refresh-cw");
-    btn.onclick = () => this.host.refresh();
+    btn.onclick = () => {
+      if (!this.host.reload) return this.host.refresh();
+      if (btn.classList.contains("is-busy")) return;
+      btn.classList.add("is-busy");
+      btn.title = "Reading GitHub…";
+      void this.host
+        .reload()
+        .catch((err) => this.host.notice(err instanceof Error ? err.message : String(err)))
+        .finally(() => {
+          btn.classList.remove("is-busy");
+          btn.title = "Refresh";
+        });
+    };
     this.host.decorateHead?.(row);
     const g = s?.github;
     if (g?.enabled && g.failing) {

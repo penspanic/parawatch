@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Refresh at the top of the desktop app reads GitHub at once, so a pull request you just merged or reviewed leaves the list without waiting for the next reading (every 5 minutes by default). The button spins while it reads, reads at most every 15 seconds, and says so when reading fails. Before, it only redrew what this machine had already read.
+
 ## 0.3.45 (2026-12-15)
 
 - A pull request on your turn is marked red until you have seen it: a red dot on its row and a red count on its section and in the header, like the app's badge. Once it has been on screen for a moment in the window in front, it counts as seen on every machine: it stays under "Your turn" as before, but leaves the menu bar badge and does not notify again, also after a restart. A review, an approval, requested changes or a comment makes it new again.
