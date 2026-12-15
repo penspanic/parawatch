@@ -25,6 +25,8 @@ import {
   readInbox,
   readState,
   sameSession,
+  sessionSeen,
+  type InboxItem,
   removeProject,
   startListening,
   startRun,
@@ -39,7 +41,7 @@ import { githubConfig, inboxViews, issueViews, markThreadRead, newsViews, parseI
 import { recordPrompt, type PromptHookInput } from "../core/prompts.js";
 import { callingSubagent } from "../adapters/claudeCode.js";
 import { digest, digestText, localDate } from "../core/digest.js";
-import { everywhere, readConfig, readEvents, sharedDir, writeConfig } from "../core/store.js";
+import { everywhere, readConfig, readEvents, sharedDir, withLock, writeConfig } from "../core/store.js";
 import { followEvents } from "../core/follow.js";
 import { adapterNames, namedPaths, namedRoots, setRoot, setupSync, syncAdapter, syncStatus, touchDevice } from "../core/sync.js";
 import { syncText } from "../core/format.js";
@@ -47,7 +49,7 @@ import { RelayClient, RelayMirror, joinCode, newKey, readJoinCode, relayConfig, 
 import { createRelayServer } from "../relay/server.js";
 import { collectRuns, shareRunsDue } from "../core/runs.js";
 import { askRows, cardDetail, cardLine, cardRows, deployRows, inboxLine, inboxRows, issueRows, newsRows, prRows, runsTree, view } from "../core/format.js";
-import { hookContext, notify, removeInstructions, writeInstructions } from "../core/integrate.js";
+import { hookContext, newsText, notify, removeInstructions, writeInstructions } from "../core/integrate.js";
 import { guideText, guideTopics, installSkill, skillSource, skillTargets, uninstallSkill } from "../core/skill.js";
 import { recordClient, runningDesktop, versionSkew } from "../core/clients.js";
 import { doctor, doctorText } from "../core/doctor.js";
@@ -377,17 +379,9 @@ inboxOptions(
     const session = currentSession();
     const { consumer, filter } = inboxScope(o, session);
     startListening({ consumer, project: filter.project, card: filter.card, session, ...(filter.session ? { scope: "session" as const } : {}) });
-    // while waiting, keep GitHub fresh so news on linked pull requests wakes this wait, and tell
-    // the other machines what runs here
-    const tick = () => {
-      void refreshGithub();
-      if (shareRunsDue()) collectRuns(readState(), { sinceHours: 6 });
-    };
-    tick();
-    const timer = setInterval(tick, 60_000);
-    timer.unref();
+    const stopFresh = keepFresh();
     const items = await waitInbox(consumer, filter, o.timeout * 1000);
-    clearInterval(timer);
+    stopFresh();
     if (!items.length) {
       process.exitCode = 2;
       return;
@@ -395,6 +389,21 @@ inboxOptions(
     if (o.json) print({ v: SCHEMA_VERSION, items });
     else process.stdout.write(items.map(inboxLine).join("\n") + "\n");
   });
+
+/**
+ * While a wait runs, keep GitHub fresh so news on linked pull requests wakes it, and tell the
+ * other machines what runs here. Returns the stop.
+ */
+function keepFresh(): () => void {
+  const tick = () => {
+    void refreshGithub();
+    if (shareRunsDue()) collectRuns(readState(), { sinceHours: 6 });
+  };
+  tick();
+  const timer = setInterval(tick, 60_000);
+  timer.unref();
+  return () => clearInterval(timer);
+}
 
 inboxOptions(program.command("inbox").description("print unhandled answers without waiting"))
   .option("--peek", "do not mark them as seen")
@@ -1036,13 +1045,22 @@ program
   .command("hook <runtime>")
   .description("hook entry point; 'claude-code' reads the hook JSON on stdin")
   .option("-p, --project <name>", "project, when it cannot be told from the session")
-  .action((runtime: string, o) => {
+  .option("--rewake", "as a Stop hook with asyncRewake: wait for the session's news after its turn, and wake it with exit code 2")
+  .action(async (runtime: string, o) => {
     if (runtime !== "claude-code") throw new UserError(`no hook for "${runtime}"`);
     let input: PromptHookInput & { cwd?: string } = {};
     try {
       input = JSON.parse(fs.readFileSync(0, "utf8") || "{}");
     } catch {
       input = {};
+    }
+    if (o.rewake) {
+      if (!input.session_id) return;
+      const items = await rewake(input.session_id);
+      if (!items.length) return;
+      process.stderr.write(newsText(items, "for this session, which arrived after your turn ended") + "\n");
+      process.exitCode = 2;
+      return;
     }
     // a permission prompt is only recorded; the hook never answers it
     if (recordPrompt(input) || input.hook_event_name === "Notification" || input.hook_event_name === "PermissionRequest") return;
@@ -1051,6 +1069,48 @@ program
     if (input.hook_event_name) print({ hookSpecificOutput: { hookEventName: input.hook_event_name, additionalContext: text } });
     else process.stdout.write(text + "\n");
   });
+
+const REWAKE = "claude-stop-hook";
+
+/**
+ * The wait a Stop hook keeps for its Claude Code session between turns. Nothing to do when the
+ * session has nothing in parawatch, has ended, or a Stop hook of an earlier turn still waits for
+ * it. It ends with nothing when the session's Claude Code process is gone, so a hook that outlives
+ * its session does not linger. Its own `parawatch wait` may run beside it: each item goes to one.
+ */
+async function rewake(session: string): Promise<InboxItem[]> {
+  const events = readEvents();
+  if (!sessionSeen(session, events) || endedSessions(readState(events))(session)) return [];
+  const claude = Number(process.env.CLAUDE_PID);
+  const gone = () => {
+    if (Number.isInteger(claude) && claude > 0) {
+      try {
+        process.kill(claude, 0);
+      } catch (e) {
+        if ((e as NodeJS.ErrnoException).code === "ESRCH") return true;
+      }
+    }
+    return endedSessions(readState())(session);
+  };
+  if (gone()) return [];
+  const { consumer, filter } = inboxScope({}, session);
+  const stop = withLock(() => {
+    if (listeners().some((l) => l.via === REWAKE && sameSession(l.session, session))) return undefined;
+    return startListening({ consumer, project: filter.project, session, scope: "session", via: REWAKE });
+  });
+  if (!stop) return [];
+  const stopFresh = keepFresh();
+  try {
+    for (;;) {
+      const items = await waitInbox(consumer, filter, 30_000);
+      if (items.length) return items;
+      if (gone()) return [];
+    }
+  } finally {
+    stopFresh();
+    stop();
+  }
+}
 
 // ------------------------------------------------------------------ examples and near misses
 

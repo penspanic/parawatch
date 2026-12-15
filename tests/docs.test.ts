@@ -27,10 +27,16 @@ function commands(): Cmd[] {
   return JSON.parse(r.stdout) as Cmd[];
 }
 
-/** Every `parawatch …` in a text, cut at the end of its command (a backtick, a comment, a pipe). */
+/**
+ * Every `parawatch …` in a text, cut at the end of its command (a backtick, a comment, a pipe, or
+ * the closing quote when the command is a quoted string, as in a hook's JSON).
+ */
 export function mentions(text: string): string[] {
   const out: string[] = [];
-  for (const m of text.matchAll(/(?<![\w/-])parawatch\s+([a-z][^`\n#|;)]*)/g)) out.push(m[1]!.trim());
+  for (const m of text.matchAll(/(?<![\w/-])("?)parawatch\s+([a-z][^`\n#|;)]*)/g)) {
+    const rest = m[1] ? m[2]!.split('"')[0]! : m[2]!;
+    out.push(rest.trim());
+  }
   return out;
 }
 
@@ -69,6 +75,7 @@ describe("docs name only commands and flags that exist", () => {
     expect(parse(`run watch "CI" -p api -- gh run watch 1 --exit-status`, k)).toEqual({ path: "run watch", flags: ["-p"] });
     expect(parse(`pr link <url>`, k)).toEqual({ path: "pr link", flags: [] });
     expect(parse(`skill`, k).path).toBeUndefined();
+    expect(mentions(`"command": "parawatch pr link --x", "timeout": 5 }`)).toEqual(["pr link --x"]);
     expect(parse(`ask -p api "Merge?" --action "gh pr merge 88 --squash"`, k)).toEqual({ path: "ask", flags: ["-p", "--action"] });
   });
 

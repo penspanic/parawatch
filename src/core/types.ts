@@ -407,7 +407,8 @@ export interface Listener {
   scope?: "session";
   /**
    * Who holds the wait when the session does not: "codex-app" is the Parawatch app, which passes
-   * what arrives to a thread loaded in the Codex app (see core/codexWake.ts).
+   * what arrives to a thread loaded in the Codex app (see core/codexWake.ts); "claude-stop-hook"
+   * is `parawatch hook claude-code --rewake`, which wakes the Claude Code session it runs under.
    */
   via?: string;
   since: string;

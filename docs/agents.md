@@ -45,11 +45,14 @@ Agents also learn from the commands themselves: `ask`, `try`, `edit`, `claim`, `
 
 Claude Code re-invokes a session when one of its background commands exits. So an agent that runs `parawatch wait` as a background command is woken by your answer, with the answer as the command's output.
 
-As a backstop, the hook adds the session's unhandled answers and pull request news to its next turn:
+An agent that ended its turn without arming a wait is woken too, with the `Stop` hook below. Claude Code runs a hook marked `asyncRewake` in the background after the turn, and when it exits with code 2 it starts a turn in the idle session with what the hook wrote to stderr. `parawatch hook claude-code --rewake` waits there for the session's news, like `parawatch wait` and with the same lines, takes it off the session's inbox and exits 2. It does nothing for a session that has nothing in parawatch (no claim, card or linked pull request) or has claimed `--done`, and steps aside while the hook of an earlier turn still waits. It ends when the session's Claude Code process is gone. Its own `wait` can run beside it: each answer goes to one of them. Claude Code stops the hook at its `timeout` (600 seconds unless set), so set a long one; a session idle for longer gets its news at its next turn.
+
+The other events add the session's unhandled answers and pull request news to its next turn, as a backstop:
 
 ```json
 {
   "hooks": {
+    "Stop": [{ "hooks": [{ "type": "command", "command": "parawatch hook claude-code --rewake", "asyncRewake": true, "timeout": 86400 }] }],
     "UserPromptSubmit": [{ "hooks": [{ "type": "command", "command": "parawatch hook claude-code" }] }],
     "SessionStart": [{ "hooks": [{ "type": "command", "command": "parawatch hook claude-code" }] }],
     "PermissionRequest": [{ "hooks": [{ "type": "command", "command": "parawatch hook claude-code" }] }],
@@ -58,7 +61,7 @@ As a backstop, the hook adds the session's unhandled answers and pull request ne
 }
 ```
 
-The hook only peeks. The agent's own `wait` or `inbox` moves its cursor.
+Without `asyncRewake`, the `Stop` hook would hold the end of every turn until news came. The other hooks only peek; the agent's own `wait` or `inbox` moves its cursor.
 
 `PermissionRequest` and `Notification` tell parawatch when a session is held by a permission prompt. In the log a prompt looks the same as a long command (a tool call with no result yet), so without them such a session shows as stalled after 20 minutes, with "or a permission prompt is open". With them it shows under NEEDS YOU at once, as "approve a tool call: <tool>", until the tool call returns. The hook never answers the prompt.
 

@@ -1,7 +1,7 @@
 import { spawn } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
-import { furthest, inboxFrom, readInbox, readState, sameSession, sessionConsumer } from "./ops.js";
+import { furthest, inboxFrom, readInbox, readState, sameSession, sessionConsumer, type InboxItem } from "./ops.js";
 import { homeDir, readCursor, readEvents } from "./store.js";
 import { inboxLine } from "./format.js";
 import type { Card } from "./types.js";
@@ -126,10 +126,15 @@ export function hookContext(input: { session_id?: string; cwd?: string }, projec
     ? inboxFrom(events, furthest(readCursor(sessionConsumer(session)), name ? readCursor(name) : {}), { session, project: name }, state)
     : inboxFrom(events, readCursor(name!), { project: name }, state);
   if (!items.length) return undefined;
+  return newsText(items, `${name ? `for ${name} ` : ""}that you have not handled yet`);
+}
+
+/** The text a hook gives the session for its news: a headline, the lines `wait` prints, what to do. */
+export function newsText(items: InboxItem[], when: string): string {
   const cards = items.filter((i) => i.kind !== "pr").length;
   const prs = items.length - cards;
   const what = [cards ? `${cards} answer(s) on cards` : "", prs ? `${prs} pull request update(s)` : ""].filter(Boolean).join(" and ");
-  return [`Parawatch: ${what}${name ? ` for ${name}` : ""} that you have not handled yet.`, ...items.map(inboxLine), cards ? `Act on them, then \`parawatch close <card>\`.` : `Act on them.`].join("\n");
+  return [`Parawatch: ${what} ${when}.`, ...items.map(inboxLine), cards ? `Act on them, then \`parawatch close <card>\`.` : `Act on them.`].join("\n");
 }
 
 /** Best-effort desktop notification. Never throws, never blocks. */
