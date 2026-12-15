@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.3.46 (2026-12-15)
 
 - Refresh at the top of the desktop app reads GitHub at once, so a pull request you just merged or reviewed leaves the list without waiting for the next reading (every 5 minutes by default). The button spins while it reads, reads at most every 15 seconds, and says so when reading fails. Before, it only redrew what this machine had already read.
 
