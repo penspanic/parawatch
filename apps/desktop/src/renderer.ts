@@ -88,6 +88,7 @@ const panel = new Panel(document.getElementById("panel")!, backend, {
   icon: setIcon,
   notice: toast,
   refresh: () => void api.refresh(),
+  reload: () => call(api.reload() as Promise<void>),
   decorateHead: settingsButton,
 });
 

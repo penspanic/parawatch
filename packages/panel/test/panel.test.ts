@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { layoutMedia, Panel, spanLabel } from "../src/panel";
+import { layoutMedia, Panel, spanLabel, type PanelHost } from "../src/panel";
 import type { Backend, Card, DeployView, InboxThread, IssueView, NewsItem, PrView, Run, Snapshot } from "../src/types";
 
 /**
@@ -49,8 +49,9 @@ let root: HTMLElement;
 let backend: { [K in keyof Backend]: ReturnType<typeof vi.fn> };
 let notices: string[];
 
-function mount(s: Snapshot): Panel {
+function mount(s: Snapshot, extra: Partial<PanelHost> = {}): Panel {
   const p = new Panel(root, backend as unknown as Backend, {
+    ...extra,
     renderMarkdown: (md, el) => {
       el.textContent = md;
     },
@@ -58,7 +59,7 @@ function mount(s: Snapshot): Panel {
       el.dataset.icon = name;
     },
     notice: (m) => notices.push(m),
-    refresh: () => {},
+    refresh: extra.refresh ?? (() => {}),
   });
   p.update(s);
   return p;
@@ -814,5 +815,35 @@ describe("an agent's pull request waiting on the human", () => {
     expect(row.querySelector(".pw-pr-wait")?.textContent).toBe("merge, ignored");
     row.querySelector<HTMLButtonElement>(".pw-issue-aside")!.click();
     expect(backend.ignorePr).toHaveBeenCalledWith("github.com/acme/app#9", false);
+  });
+});
+
+describe("the Refresh button", () => {
+  const button = () => head().querySelector<HTMLButtonElement>('button[aria-label="Refresh"]')!;
+
+  it("reads the sources again where the host can, spinning until done, and only once at a time", async () => {
+    let done!: () => void;
+    const reload = vi.fn(() => new Promise<void>((r) => (done = r)));
+    const refresh = vi.fn();
+    mount(snapshot(), { reload, refresh });
+    button().click();
+    button().click();
+    expect(reload).toHaveBeenCalledTimes(1);
+    expect(refresh).not.toHaveBeenCalled();
+    expect(button().classList.contains("is-busy")).toBe(true);
+    done();
+    await new Promise((r) => setTimeout(r, 0));
+    expect(button().classList.contains("is-busy")).toBe(false);
+  });
+
+  it("says when reading failed, and only redraws on a host that cannot read", async () => {
+    mount(snapshot(), { reload: () => Promise.reject(new Error("gh is not signed in")) });
+    button().click();
+    await new Promise((r) => setTimeout(r, 0));
+    expect(notices).toContain("gh is not signed in");
+    const refresh = vi.fn();
+    mount(snapshot(), { refresh });
+    button().click();
+    expect(refresh).toHaveBeenCalledTimes(1);
   });
 });
