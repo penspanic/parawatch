@@ -61,7 +61,7 @@ The other events add the session's unhandled answers and pull request news to it
 }
 ```
 
-Without `asyncRewake`, the `Stop` hook would hold the end of every turn until news came. The other hooks only peek; the agent's own `wait` or `inbox` moves its cursor.
+Without `asyncRewake`, the `Stop` hook would hold the end of every turn until news came. What the other hooks add to a turn counts as delivered: the session's `wait`, `inbox` and `Stop` hook do not give it again.
 
 `PermissionRequest` and `Notification` tell parawatch when a session is held by a permission prompt. In the log a prompt looks the same as a long command (a tool call with no result yet), so without them such a session shows as stalled after 20 minutes, with "or a permission prompt is open". With them it shows under NEEDS YOU at once, as "approve a tool call: <tool>", until the tool call returns. The hook never answers the prompt.
 

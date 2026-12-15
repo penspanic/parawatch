@@ -2,10 +2,11 @@ import { spawn } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { furthest, inboxFrom, readInbox, readState, sameSession, sessionConsumer, type InboxItem } from "./ops.js";
-import { homeDir, readCursor, readEvents } from "./store.js";
+import { advance, homeDir, readCursor, readEvents, withLock, writeCursor } from "./store.js";
 import { inboxLine } from "./format.js";
-import type { Card } from "./types.js";
+import type { Card, PwEvent } from "./types.js";
 import { insidePath } from "./paths.js";
+import type { State } from "./state.js";
 
 export const BEGIN = "<!-- parawatch:begin -->";
 export const END = "<!-- parawatch:end -->";
@@ -106,9 +107,10 @@ export function initCommand(file: string): string {
 }
 
 /**
- * Claude Code hook: given the hook's JSON on stdin, return text to add to the turn
- * when the human has answered something for this session's project. Peeks only;
- * the agent's own `wait` still advances its cursor.
+ * Claude Code hook: given the hook's JSON on stdin, return text to add to the turn with what the
+ * session has not been told yet. What it returns is delivered: in a session it moves the session's
+ * cursor past it, so neither the session's own `wait` nor the Stop hook gives it again. Without a
+ * session it only peeks at the project.
  */
 export function hookContext(input: { session_id?: string; cwd?: string }, project?: string): string | undefined {
   const events = readEvents();
@@ -120,13 +122,25 @@ export function hookContext(input: { session_id?: string; cwd?: string }, projec
     for (const p of state.projects.values()) if (p.paths.some((x) => insidePath(input.cwd!, x))) name = p.name;
   }
   if (!name && !session) return undefined;
-  // A session reads its own news with its own cursor; one still waiting on its project moves the
+  if (!session) {
+    const items = inboxFrom(events, readCursor(name!), { project: name }, state);
+    return items.length ? newsText(items, `for ${name} that you have not handled yet`) : undefined;
+  }
+  // A session reads its own news with its own cursor; one that used to wait on its project moved the
   // project's cursor instead, so whichever is further says what it has handled.
-  const items = session
-    ? inboxFrom(events, furthest(readCursor(sessionConsumer(session)), name ? readCursor(name) : {}), { session, project: name }, state)
-    : inboxFrom(events, readCursor(name!), { project: name }, state);
-  if (!items.length) return undefined;
-  return newsText(items, `${name ? `for ${name} ` : ""}that you have not handled yet`);
+  const consumer = sessionConsumer(session);
+  const read = (evs: PwEvent[], st: State) => {
+    const pos = furthest(readCursor(consumer), name ? readCursor(name) : {});
+    return { pos, items: inboxFrom(evs, pos, { session, project: name }, st) };
+  };
+  if (!read(events, state).items.length) return undefined;
+  const items = withLock(() => {
+    const evs = readEvents();
+    const { pos, items } = read(evs, readState(evs));
+    if (items.length) writeCursor(consumer, advance(pos, items));
+    return items;
+  });
+  return items.length ? newsText(items, `${name ? `for ${name} ` : ""}that you have not handled yet`) : undefined;
 }
 
 /** The text a hook gives the session for its news: a headline, the lines `wait` prints, what to do. */
