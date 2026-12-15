@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.3.45 (2026-12-15)
 
 - A pull request on your turn is marked red until you have seen it: a red dot on its row and a red count on its section and in the header, like the app's badge. Once it has been on screen for a moment in the window in front, it counts as seen on every machine: it stays under "Your turn" as before, but leaves the menu bar badge and does not notify again, also after a restart. A review, an approval, requested changes or a comment makes it new again.
 
