@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.3.47 (2026-12-15)
 
 - A Claude Code session that ended its turn without a wait is woken by its news: an answer on its card, or news on its pull request, starts a turn in it with the lines `parawatch wait` prints. It takes a `Stop` hook, `parawatch hook claude-code --rewake` with `asyncRewake` (see docs/agents.md), which waits in the background after each turn while the session has something in parawatch. Checked in the Claude desktop app (#108).
 
