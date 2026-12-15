@@ -1,4 +1,4 @@
-import { spawnSync } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -16,7 +16,13 @@ const loader = pathToFileURL(path.join(repo, "node_modules", "tsx", "dist", "loa
 let home = "";
 let cwd = "";
 
-function pw(args: string[], opts: { session?: string; input?: string } = {}): { out: string; err: string; code: number } {
+function pw(args: string[], opts: { session?: string; input?: string; env?: NodeJS.ProcessEnv } = {}): { out: string; err: string; code: number } {
+  const env = pwEnv(opts);
+  const r = spawnSync(process.execPath, ["--import", loader, cli, ...args], { cwd, env, input: opts.input ?? "", encoding: "utf8", timeout: 30_000 });
+  return { out: r.stdout, err: r.stderr, code: r.status ?? -1 };
+}
+
+function pwEnv(opts: { session?: string; env?: NodeJS.ProcessEnv }): NodeJS.ProcessEnv {
   const env: NodeJS.ProcessEnv = {
     ...process.env,
     PARAWATCH_HOME: home,
@@ -30,8 +36,7 @@ function pw(args: string[], opts: { session?: string; input?: string } = {}): { 
   delete env.CLAUDE_CODE_SESSION_ID;
   delete env.CODEX_THREAD_ID;
   if (opts.session) env.CLAUDE_CODE_SESSION_ID = opts.session;
-  const r = spawnSync(process.execPath, ["--import", loader, cli, ...args], { cwd, env, input: opts.input ?? "", encoding: "utf8", timeout: 30_000 });
-  return { out: r.stdout, err: r.stderr, code: r.status ?? -1 };
+  return { ...env, ...opts.env };
 }
 
 /** Run and expect success; returns stdout. */
@@ -199,6 +204,44 @@ describe("cli: projects and the hook", () => {
     expect(out.hookSpecificOutput.additionalContext).toContain("c1");
     expect(pw(["hook", "vim"])).toMatchObject({ code: 1 });
   });
+
+  it("the Stop hook with --rewake does nothing for a session parawatch does not know, or whose Claude Code is gone", () => {
+    const input = (s: string) => JSON.stringify({ hook_event_name: "Stop", session_id: s, cwd });
+    expect(pw(["hook", "claude-code", "--rewake"], { input: input("eeee5555-0005") })).toMatchObject({ code: 0, out: "", err: "" });
+    const s = "eeee5555-0006";
+    ok(["ask", "-p", "demo", "Mine?", "-o", "a"], { session: s });
+    const dead = spawnSync(process.execPath, ["-e", ""]).pid;
+    expect(pw(["hook", "claude-code", "--rewake"], { input: input(s), env: { CLAUDE_PID: String(dead) } })).toMatchObject({ code: 0, out: "", err: "" });
+  });
+
+  it("the Stop hook with --rewake waits for the session's news and wakes it with exit code 2, once", async () => {
+    const s = "ffff6666-0007";
+    ok(["claim", "-p", "demo", "--title", "Worker"], { session: s });
+    ok(["ask", "-p", "demo", "Mine?", "-o", "a"], { session: s });
+    const input = JSON.stringify({ hook_event_name: "Stop", session_id: s, cwd });
+    const env = pwEnv({ env: { CLAUDE_PID: String(process.pid) } });
+    const hook = spawn(process.execPath, ["--import", loader, cli, "hook", "claude-code", "--rewake"], { cwd, env });
+    hook.stdin.end(input);
+    let err = "";
+    let out = "";
+    hook.stderr.on("data", (d) => (err += d));
+    hook.stdout.on("data", (d) => (out += d));
+    const exited = new Promise<number>((resolve) => hook.on("exit", (code) => resolve(code ?? -1)));
+    const listening = path.join(home, "listeners", `${hook.pid}.json`);
+    for (let i = 0; i < 200 && !fs.existsSync(listening); i++) await new Promise((r) => setTimeout(r, 50));
+    expect(fs.existsSync(listening)).toBe(true);
+    // the card says an agent waits for the answer
+    expect(ok(["show", "c1"])).not.toContain("no session gets an answer");
+    // the Stop hook of the next turn steps aside while this one waits
+    expect(pw(["hook", "claude-code", "--rewake"], { input, env: { CLAUDE_PID: String(process.pid) } })).toMatchObject({ code: 0, err: "" });
+    ok(["answer", "c1", "--choice", "1"]);
+    expect(await exited).toBe(2);
+    expect(out).toBe("");
+    expect(err).toContain("Parawatch: 1 answer(s) on cards for this session, which arrived after your turn ended.");
+    expect(err).toContain('c1 "Mine?" chose 1 (a)');
+    // taken off the session's inbox: its own wait does not get it again
+    expect(ok(["inbox"], { session: s })).toBe("");
+  }, 30_000);
 });
 
 describe("cli: helping agents get commands right", () => {

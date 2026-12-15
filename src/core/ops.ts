@@ -945,7 +945,17 @@ export function inboxScope(opts: { as?: string; project?: string; card?: string 
  * of its own and no project yet.
  */
 export function bornAt(session: string, events = readEvents()): Position {
-  const i = events.findIndex((ev) => {
+  const i = firstSeen(session, events);
+  return i < 0 ? {} : advance({}, events.slice(0, i));
+}
+
+/** Whether the session has anything in parawatch: a claim, a card it opened or was handed, a linked pull request. */
+export function sessionSeen(session: string, events = readEvents()): boolean {
+  return firstSeen(session, events) >= 0;
+}
+
+function firstSeen(session: string, events: PwEvent[]): number {
+  return events.findIndex((ev) => {
     switch (ev.type) {
       case "run.claim":
         return sameSession(ev.claim.session, session);
@@ -959,7 +969,6 @@ export function bornAt(session: string, events = readEvents()): Position {
         return false;
     }
   });
-  return i < 0 ? {} : advance({}, events.slice(0, i));
 }
 
 /**
@@ -981,11 +990,15 @@ export function takeInbox(consumer: string, filter: InboxFilter): { items: Inbox
 }
 
 export function readInbox(consumer: string, filter: InboxFilter, move: boolean): InboxItem[] {
-  const events = readEvents();
-  const pos = readCursor(consumer);
-  const items = inboxFrom(events, pos, filter);
-  if (move && items.length) writeCursor(consumer, advance(pos, items));
-  return items;
+  const read = (take: boolean) => {
+    const pos = readCursor(consumer);
+    const items = inboxFrom(readEvents(), pos, filter);
+    if (take && items.length) writeCursor(consumer, advance(pos, items));
+    return items;
+  };
+  const items = read(false);
+  // two waits of one session (its own and the one its Stop hook keeps) take each item once
+  return move && items.length ? withLock(() => read(true)) : items;
 }
 
 /**
