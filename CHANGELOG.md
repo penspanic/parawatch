@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- An agent's pull request comes under "Your turn" at once when the session that opened it has ended (claimed done, or archived), instead of after 10 minutes: no one is left to merge it. Before, one merged within those minutes never showed at the top, and its row sat under a folded, finished session.
+
 ## 0.3.48 (2026-12-16)
 
 - News the Claude Code hook adds to a turn is delivered: the `Stop` hook no longer wakes the session with the same lines at the end of that turn, and its `wait` does not give them again. Before, the hook only peeked, so news shown at a prompt came back when the turn ended.
