@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.3.49 (2026-12-16)
 
 - An agent's pull request comes under "Your turn" at once when the session that opened it has ended (claimed done, or archived), instead of after 10 minutes: no one is left to merge it. Before, one merged within those minutes never showed at the top, and its row sat under a folded, finished session.
 
