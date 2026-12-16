@@ -54,6 +54,9 @@ describe("the human's turn on an agent's pull request", () => {
     expect(turns(cache(prs))).toEqual({ 1: "merge", 2: "-", 3: "-", 4: "-", 5: "review", 6: "-" });
     // ready a moment ago: the agent may merge it itself
     expect(turns(cache([status(1)], 3))).toEqual({ 1: "-" });
+    // unless it has ended: no one is left to merge it
+    claimSession({ session: "aaaa1111-0001", done: "Opened #1" });
+    expect(turns(cache([status(1)], 3))).toEqual({ 1: "merge" });
   });
 
   it("counts the human's own pull request in a registered project's repository as an agent's", () => {

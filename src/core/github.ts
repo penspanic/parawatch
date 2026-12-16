@@ -6,7 +6,7 @@
 import { execFile, execFileSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
-import { UserError } from "./ops.js";
+import { UserError, endedSessions } from "./ops.js";
 import { originOf } from "./repos.js";
 import type { State } from "./state.js";
 import { appendLocked, deviceName, homeDir, withLock } from "./store.js";
@@ -1070,6 +1070,7 @@ export function prViews(cache: GithubCache, state: State, runs: Run[], now = Dat
   // agents open pull requests with the human's own gh, so one of "mine" in a registered project's
   // repository is an agent's too, even when no session linked it
   const repos = projectRepos(state);
+  const ended = endedSessions(state);
   return cache.prs
     .filter((p) => p.state === "open")
     .map((p) => {
@@ -1087,8 +1088,10 @@ export function prViews(cache: GithubCache, state: State, runs: Run[], now = Dat
       // a pull request someone unlinked on purpose is set aside, not the human's turn
       const agents = Boolean(link || ((created.has(p.key) || inProject) && !state.unlinked.has(p.key)));
       const selfMerging = [project, inProject].some((x) => x && cfg.agentsMerge.includes(x));
-      // an agent's pull request that has waited on the human long enough
-      const due = turn && agents && !selfMerging && now - Date.parse(since) >= cfg.turnMinutes * 60_000;
+      // an agent's pull request that has waited on the human long enough, or at once when the
+      // session that opened it has ended: no one is left to merge it
+      const ownerGone = !!session && ended(session);
+      const due = turn && agents && !selfMerging && (ownerGone || now - Date.parse(since) >= cfg.turnMinutes * 60_000);
       // the human said it is not theirs: it neither asks for them nor counts as stuck
       const ignored = state.ignoredPrs.has(p.key);
       const yourTurn = due && !ignored ? turn : undefined;
