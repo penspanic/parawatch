@@ -30,6 +30,8 @@ const PR_BACK = new Set<string>(["review", "approved", "changes_requested", "com
 
 export interface State {
   projects: Map<string, Project>;
+  /** project name to the language parawatch writes to its agents in */
+  langs: Map<string, string>;
   cards: Map<string, Card>;
   runs: Map<string, DeclaredRun>;
   claims: Claim[];
@@ -66,7 +68,7 @@ function mapAll(xs: string[] | undefined, map: PathMap | undefined, from: string
 
 /** Rebuild current state from the event log. `map` makes other machines' paths local. */
 export function fold(events: PwEvent[], map?: PathMap): State {
-  const s: State = { projects: new Map(), cards: new Map(), runs: new Map(), claims: [], hidden: new Map(), prLinks: new Map(), unlinked: new Set(), aside: new Map(), ignoredPrs: new Map(), seenPrs: new Map(), readThreads: new Map(), news: [], deploys: new Map(), lastSeq: 0 };
+  const s: State = { projects: new Map(), langs: new Map(), cards: new Map(), runs: new Map(), claims: [], hidden: new Map(), prLinks: new Map(), unlinked: new Set(), aside: new Map(), ignoredPrs: new Map(), seenPrs: new Map(), readThreads: new Map(), news: [], deploys: new Map(), lastSeq: 0 };
   for (const ev of events) {
     s.lastSeq = Math.max(s.lastSeq, ev.seq);
     switch (ev.type) {
@@ -75,6 +77,10 @@ export function fold(events: PwEvent[], map?: PathMap): State {
         break;
       case "project.remove":
         s.projects.delete(ev.name);
+        break;
+      case "project.lang":
+        if (ev.lang === "en") s.langs.delete(ev.name);
+        else s.langs.set(ev.name, ev.lang);
         break;
       case "card.open": {
         const card: Card = { ...ev.card, openedAt: ev.ts, status: "open", answers: [], comments: [] };

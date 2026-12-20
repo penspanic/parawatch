@@ -296,6 +296,8 @@ interface EventBase {
 export type EventBody =
   | { type: "project.add"; project: Project }
   | { type: "project.remove"; name: string }
+  /** the language parawatch writes to agents in for the project (see core/lang.ts) */
+  | { type: "project.lang"; name: string; lang: string }
   | { type: "card.open"; card: Omit<Card, "status" | "answers" | "comments" | "openedAt"> }
   /** `seen`: how many answers the card had where it was written (shared folders only) */
   | { type: "card.answer"; card: string; by: string; choice?: number; comment?: string; attach?: string[]; seen?: number }

@@ -208,6 +208,25 @@ describe("cli: projects and the hook", () => {
     expect(pw(["hook", "vim"])).toMatchObject({ code: 1 });
   });
 
+  it("writes to a project's agents in the language set for it", () => {
+    expect(ok(["project", "lang", "demo"])).toBe("en\n");
+    expect(pw(["project", "lang", "demo", "fr"])).toMatchObject({ code: 1, err: expect.stringContaining("use one of en, ko") });
+    ok(["project", "lang", "demo", "ko"]);
+    expect(ok(["project", "lang", "demo"])).toBe("ko\n");
+    const s = "abab1212-0008";
+    ok(["claim", "-p", "demo", "--title", "Worker"], { session: s });
+    ok(["ask", "-p", "demo", "Go?", "-o", "go"], { session: s });
+    ok(["answer", "c1", "--choice", "1", "--comment", "yes"]);
+    // the card's own words stay as the agent wrote them
+    expect(ok(["inbox", "--peek"], { session: s })).toBe('[demo] c1 "Go?" 1번 고름 (go); 남긴 말: yes\n');
+    const input = JSON.stringify({ hook_event_name: "UserPromptSubmit", session_id: s, cwd });
+    const ctx = JSON.parse(ok(["hook", "claude-code"], { input })).hookSpecificOutput.additionalContext;
+    expect(ctx).toBe(['Parawatch: demo 에 아직 처리하지 않은 카드 답 1건이 있습니다.', '[demo] c1 "Go?" 1번 고름 (go); 남긴 말: yes', "처리한 뒤 `parawatch close <card>` 로 카드를 닫으세요."].join("\n"));
+    ok(["project", "lang", "demo", "en"]);
+    ok(["answer", "c1", "--comment", "again"]);
+    expect(ok(["inbox"], { session: s })).toBe('[demo] c1 "Go?" said: again\n');
+  });
+
   it("the Stop hook with --rewake does nothing for a session parawatch does not know, or whose Claude Code is gone", () => {
     const input = (s: string) => JSON.stringify({ hook_event_name: "Stop", session_id: s, cwd });
     expect(pw(["hook", "claude-code", "--rewake"], { input: input("eeee5555-0005") })).toMatchObject({ code: 0, out: "", err: "" });

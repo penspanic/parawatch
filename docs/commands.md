@@ -53,6 +53,15 @@ parawatch claim 811a9612 -p game --role lead --title "Game Director"   # claim a
 
 Children of a claimed session follow it.
 
+What parawatch writes to a project's agents (the lines `wait` and `inbox` print, the text the Claude Code hooks add to a turn, and what the Parawatch app passes to a Codex thread) is in English unless the project says otherwise. An agent whose turns mostly start from that text drifts to its language, so set the language the human reads:
+
+```
+parawatch project lang game ko   # en (the default) or ko; it reaches the other machines
+parawatch project lang game      # print it
+```
+
+Card and pull request titles, bodies and answers stay as they were written.
+
 ## Reading `status`
 
 One line per item, always inside the terminal width. Finished subagents fold into a count after five minutes (`parawatch runs --all` shows them). `--wide` adds the runtime and ids. Colors follow `NO_COLOR` and `FORCE_COLOR`.

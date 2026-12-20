@@ -20,7 +20,8 @@ import fs from "node:fs";
 import path from "node:path";
 import { codexSessionsDir } from "../adapters/codex.js";
 import { findCodex } from "./codexChat.js";
-import { inboxLine } from "./format.js";
+import { inboxLines, itemProject } from "./format.js";
+import { langOf, words } from "./lang.js";
 import { endedSessions, inboxScope, listeners, sameSession, sessionConsumer, takeInbox, type InboxItem } from "./ops.js";
 import type { State } from "./state.js";
 import type { Listener } from "./types.js";
@@ -70,9 +71,10 @@ export function knownSessions(state: State, ended = endedSessions(state)): Wakea
   return [...out.values()];
 }
 
-/** The text a thread gets: the same lines `parawatch wait` prints. */
-export function wakeMessage(items: InboxItem[]): string {
-  return ["parawatch: news for this session (the Parawatch app passes it on, as no `parawatch wait` is running):", ...items.map(inboxLine)].join("\n");
+/** The text a thread gets: the same lines `parawatch wait` prints, in its project's language. */
+export function wakeMessage(items: InboxItem[], state: Pick<State, "langs">, project?: string): string {
+  const lang = langOf(state, project ?? (items[0] && itemProject(items[0])));
+  return [words(lang).codexWake, ...inboxLines(items, state)].join("\n");
 }
 
 export class CodexWaker {
@@ -112,7 +114,7 @@ export class CodexWaker {
       this.busy.add(k.session);
       sends.push(
         this.deps
-          .queue(k.session, wakeMessage(items))
+          .queue(k.session, wakeMessage(items, state, k.project))
           .then(() => {
             this.failedAt.delete(k.session);
             this.log(`passed ${items.length} item(s) to Codex session ${k.session.slice(0, 8)}`);

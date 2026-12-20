@@ -3,7 +3,8 @@ import fs from "node:fs";
 import path from "node:path";
 import { furthest, inboxFrom, readInbox, readState, sameSession, sessionConsumer, type InboxItem } from "./ops.js";
 import { advance, homeDir, readCursor, readEvents, withLock, writeCursor } from "./store.js";
-import { inboxLine } from "./format.js";
+import { inboxLines, itemProject } from "./format.js";
+import { langOf, words } from "./lang.js";
 import type { Card, PwEvent } from "./types.js";
 import { insidePath } from "./paths.js";
 import type { State } from "./state.js";
@@ -124,7 +125,7 @@ export function hookContext(input: { session_id?: string; cwd?: string }, projec
   if (!name && !session) return undefined;
   if (!session) {
     const items = inboxFrom(events, readCursor(name!), { project: name }, state);
-    return items.length ? newsText(items, `for ${name} that you have not handled yet`) : undefined;
+    return items.length ? newsText(items, "pending", state, name) : undefined;
   }
   // A session reads its own news with its own cursor; one that used to wait on its project moved the
   // project's cursor instead, so whichever is further says what it has handled.
@@ -140,15 +141,20 @@ export function hookContext(input: { session_id?: string; cwd?: string }, projec
     if (items.length) writeCursor(consumer, advance(pos, items));
     return items;
   });
-  return items.length ? newsText(items, `${name ? `for ${name} ` : ""}that you have not handled yet`) : undefined;
+  return items.length ? newsText(items, "pending", readState(), name) : undefined;
 }
 
-/** The text a hook gives the session for its news: a headline, the lines `wait` prints, what to do. */
-export function newsText(items: InboxItem[], when: string): string {
+/**
+ * The text a hook gives the session for its news: a headline, the lines `wait` prints, what to do.
+ * "afterTurn" is news that came after the turn ended (the Stop hook), "pending" news not handled
+ * yet (the prompt hook). Written in the language of `project`, or of the first item's project.
+ */
+export function newsText(items: InboxItem[], when: "afterTurn" | "pending", state: Pick<State, "langs">, project?: string): string {
+  const w = words(langOf(state, project ?? (items[0] && itemProject(items[0]))));
   const cards = items.filter((i) => i.kind !== "pr").length;
-  const prs = items.length - cards;
-  const what = [cards ? `${cards} answer(s) on cards` : "", prs ? `${prs} pull request update(s)` : ""].filter(Boolean).join(" and ");
-  return [`Parawatch: ${what} ${when}.`, ...items.map(inboxLine), cards ? `Act on them, then \`parawatch close <card>\`.` : `Act on them.`].join("\n");
+  const counts = w.counts(cards, items.length - cards);
+  const head = when === "afterTurn" ? w.afterTurn(counts) : w.pending(counts, project);
+  return [head, ...inboxLines(items, state), cards ? w.actClose : w.act].join("\n");
 }
 
 /** Best-effort desktop notification. Never throws, never blocks. */

@@ -28,6 +28,7 @@ import {
   sessionSeen,
   type InboxItem,
   removeProject,
+  setProjectLang,
   startListening,
   startRun,
   ignorePr, unlinkPr,
@@ -38,6 +39,7 @@ import {
 import { callingSession } from "../core/caller.js";
 import { decideDeploy, deployLabel, deployViews } from "../core/deploys.js";
 import { githubConfig, inboxViews, issueViews, markThreadRead, newsViews, parseIssueRef, readCache, resolvePrRef, syncGithub, prViews } from "../core/github.js";
+import { LANGS, langOf } from "../core/lang.js";
 import { recordPrompt, type PromptHookInput } from "../core/prompts.js";
 import { callingSubagent } from "../adapters/claudeCode.js";
 import { digest, digestText, localDate } from "../core/digest.js";
@@ -48,7 +50,7 @@ import { syncText } from "../core/format.js";
 import { RelayClient, RelayMirror, joinCode, newKey, readJoinCode, relayConfig, takeMirrorLock, type RelayConfig } from "../core/relay.js";
 import { createRelayServer } from "../relay/server.js";
 import { collectRuns, shareRunsDue } from "../core/runs.js";
-import { askRows, cardDetail, cardLine, cardRows, deployRows, inboxLine, inboxRows, issueRows, newsRows, prRows, runsTree, view } from "../core/format.js";
+import { askRows, cardDetail, cardLine, cardRows, deployRows, inboxLines, inboxRows, issueRows, newsRows, prRows, runsTree, view } from "../core/format.js";
 import { hookContext, newsText, notify, removeInstructions, writeInstructions } from "../core/integrate.js";
 import { guideText, guideTopics, installSkill, skillSource, skillTargets, uninstallSkill } from "../core/skill.js";
 import { recordClient, runningDesktop, versionSkew } from "../core/clients.js";
@@ -387,7 +389,7 @@ inboxOptions(
       return;
     }
     if (o.json) print({ v: SCHEMA_VERSION, items });
-    else process.stdout.write(items.map(inboxLine).join("\n") + "\n");
+    else process.stdout.write(inboxLines(items, readState()).join("\n") + "\n");
   });
 
 /**
@@ -411,7 +413,7 @@ inboxOptions(program.command("inbox").description("print unhandled answers witho
     const { consumer, filter } = inboxScope(o, currentSession());
     const items = readInbox(consumer, filter, !o.peek);
     if (o.json) print({ v: SCHEMA_VERSION, items });
-    else if (items.length) process.stdout.write(items.map(inboxLine).join("\n") + "\n");
+    else if (items.length) process.stdout.write(inboxLines(items, readState()).join("\n") + "\n");
   });
 
 program
@@ -857,6 +859,13 @@ project
   .action((name: string, paths: string[]) => addProject(name, paths.length ? paths : [process.cwd()]));
 project.command("remove <name>").action((name: string) => removeProject(name));
 project
+  .command("lang <name> [lang]")
+  .description(`the language parawatch writes to the project's agents in (${LANGS.join(", ")}); without one, print it`)
+  .action((name: string, lang?: string) => {
+    if (lang) setProjectLang(name, lang);
+    else process.stdout.write(langOf(readState(), name) + "\n");
+  });
+project
   .command("list")
   .option("--json", "JSON output")
   .action((o) => {
@@ -1058,7 +1067,9 @@ program
       if (!input.session_id) return;
       const items = await rewake(input.session_id);
       if (!items.length) return;
-      process.stderr.write(newsText(items, "for this session, which arrived after your turn ended") + "\n");
+      const state = readState();
+      const project = state.claims.find((c) => sameSession(c.session, input.session_id!))?.project;
+      process.stderr.write(newsText(items, "afterTurn", state, project) + "\n");
       process.exitCode = 2;
       return;
     }

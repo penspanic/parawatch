@@ -3,7 +3,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { beforeEach, describe, expect, it } from "vitest";
 import { CODEX_APP, CodexWaker, codexLogs, codexThread, knownSessions, lastTurnRunning, wakeMessage, type WakeDeps } from "../src/core/codexWake.js";
-import { answerCard, claimSession, closeCard, holdListeners, inboxScope, listeners, listenersFor, openCard, readInbox, readState, releaseListeners, startListening } from "../src/core/ops.js";
+import { answerCard, claimSession, closeCard, holdListeners, inboxScope, listeners, listenersFor, openCard, readInbox, readState, releaseListeners, setProjectLang, startListening } from "../src/core/ops.js";
 import { freshHome } from "./helpers.js";
 
 const S1 = "019a1f21-4a1e-7f83-ae21-db528da29fd7";
@@ -139,9 +139,14 @@ describe("waking Codex app sessions", () => {
     openCard({ kind: "decide", project: "demo", title: "Ship it?", options: ["Yes", "No"], session: S1 });
     answerCard("c1", { choice: 1 });
     const { consumer, filter } = inboxScope({}, S1);
-    const text = wakeMessage(readInbox(consumer, filter, false));
+    const text = wakeMessage(readInbox(consumer, filter, false), readState());
     expect(text.split("\n")[0]).toMatch(/^parawatch: news for this session/);
     expect(text.split("\n")[1]).toBe('[demo] c1 "Ship it?" chose 1 (Yes)');
+    // and in the project's language when one is set
+    setProjectLang("demo", "ko");
+    const ko = wakeMessage(readInbox(consumer, filter, false), readState(), "demo").split("\n");
+    expect(ko[0]).toMatch(/^parawatch: 이 세션에 온 소식입니다/);
+    expect(ko[1]).toBe('[demo] c1 "Ship it?" 1번 고름 (Yes)');
   });
 
   it("finds Codex logs by the session id in their names", () => {

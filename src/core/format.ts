@@ -1,6 +1,8 @@
 import { attachLines } from "./media.js";
 import { settingsLine } from "./model.js";
 import type { InboxItem } from "./ops.js";
+import { langOf, words, type Lang } from "./lang.js";
+import type { State } from "./state.js";
 import type { SyncStatus } from "./sync.js";
 import type { Card, DeployView, InboxThread, IssueView, NewsItem, PrView, Run } from "./types.js";
 import { inboxReason, newsWords } from "./words.js";
@@ -178,51 +180,50 @@ export function cardDetail(c: Card): string {
   return out.join("\n");
 }
 
-const PR_WORDS: Record<string, string> = {
-  review: "new review",
-  approved: "approved",
-  changes_requested: "changes requested",
-  commented: "new comment",
-  ci_failed: "CI failed",
-  ci_passed: "CI passed",
-  queued: "entered the merge queue",
-  queue_removed: "left the merge queue without merging",
-  conflict: "has a merge conflict",
-  merged: "merged",
-  closed: "closed without merging",
-  note: "note",
-};
-
-export function prChangeText(change: string, by?: string): string {
-  const w = PR_WORDS[change] ?? change;
-  return by && by !== "github" && by !== "external" ? `${w} by ${by}` : w;
+/** A pull request change in words, with who made it when that was a person. */
+export function prChangeText(change: string, by?: string, lang: Lang = "en"): string {
+  const w = words(lang);
+  const text = w.pr[change] ?? change;
+  return by && by !== "github" && by !== "external" ? w.by(text, by) : text;
 }
 
-export function inboxLine(i: InboxItem): string {
+/** One line of what reached an agent, as `wait` and `inbox` print it, in the project's language. */
+export function inboxLine(i: InboxItem, lang: Lang = "en"): string {
+  const w = words(lang);
   if (i.kind === "handed" && i.pr) {
     const p = i.pr;
-    return `[${p.project ?? "?"}] PR ${p.ref.repo}#${p.ref.number}${p.title ? ` "${p.title}"` : ""} handed to you by the human: its news wakes you from now on (${p.ref.url})`;
+    return `[${p.project ?? "?"}] PR ${p.ref.repo}#${p.ref.number}${p.title ? ` "${p.title}"` : ""} ${w.handedPr} (${p.ref.url})`;
   }
   if (i.kind === "pr" && i.pr) {
     const p = i.pr;
-    return `[${p.project ?? "?"}] PR ${p.ref.repo}#${p.ref.number}${p.title ? ` "${p.title}"` : ""}: ${p.change ? prChangeText(p.change, i.by) : "news"}${p.text ? `; ${p.text}` : ""} (${p.ref.url})`;
+    return `[${p.project ?? "?"}] PR ${p.ref.repo}#${p.ref.number}${p.title ? ` "${p.title}"` : ""}: ${p.change ? prChangeText(p.change, i.by, lang) : w.news}${p.text ? `; ${p.text}` : ""} (${p.ref.url})`;
   }
   const card = i.card!;
   const head = `[${card.project}] ${card.id} "${card.title}"`;
+  const answer = () => {
+    const parts: string[] = [];
+    if (i.choice !== undefined) parts.push(w.chose(i.choice, i.choiceText));
+    if (i.comment) parts.push(`${w.said}: ${i.comment}`);
+    if (i.attach?.length) parts.push(`${w.attached}: ${i.attach.join(", ")}`);
+    return parts;
+  };
   if (i.kind === "handed") {
-    const was: string[] = [];
-    if (i.choice !== undefined) was.push(`chose ${i.choice}${i.choiceText ? ` (${i.choiceText})` : ""}`);
-    if (i.comment) was.push(`said: ${i.comment}`);
-    if (i.attach?.length) was.push(`attached: ${i.attach.join(", ")}`);
-    return `${head} handed to you by the human; ${was.length ? `the answer: ${was.join("; ")}` : "not answered yet"}`;
+    const was = answer();
+    return `${head} ${w.handedCard}; ${was.length ? `${w.theAnswer}: ${was.join("; ")}` : w.notAnswered}`;
   }
-  if (i.kind === "comment") return `${head} comment: ${i.comment}`;
-  if (i.kind === "dismissed") return `${head} dismissed by the human: no longer needed, do not act on it${i.comment ? `; said: ${i.comment}` : ""}`;
-  const parts: string[] = [];
-  if (i.choice !== undefined) parts.push(`chose ${i.choice}${i.choiceText ? ` (${i.choiceText})` : ""}`);
-  if (i.comment) parts.push(`said: ${i.comment}`);
-  if (i.attach?.length) parts.push(`attached: ${i.attach.join(", ")}`);
-  return `${head} ${parts.join("; ")}`;
+  if (i.kind === "comment") return `${head} ${w.comment}: ${i.comment}`;
+  if (i.kind === "dismissed") return `${head} ${w.dismissed}${i.comment ? `; ${w.said}: ${i.comment}` : ""}`;
+  return `${head} ${answer().join("; ")}`;
+}
+
+/** The project an item belongs to, for its language. */
+export function itemProject(i: InboxItem): string | undefined {
+  return i.pr?.project ?? i.card?.project;
+}
+
+/** Lines for items, each in its project's language. */
+export function inboxLines(items: InboxItem[], state: Pick<State, "langs">): string[] {
+  return items.map((i) => inboxLine(i, langOf(state, itemProject(i))));
 }
 
 const STATE_MARK: Record<Run["state"], string> = {
