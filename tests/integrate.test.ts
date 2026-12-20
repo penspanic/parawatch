@@ -2,8 +2,8 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { beforeEach, describe, expect, it } from "vitest";
-import { BEGIN, END, hookContext, writeInstructions } from "../src/core/integrate.js";
-import { addProject, answerCard, claimSession, openCard } from "../src/core/ops.js";
+import { BEGIN, END, hookContext, newsText, writeInstructions } from "../src/core/integrate.js";
+import { addProject, answerCard, claimSession, openCard, readInbox, readState, setProjectLang } from "../src/core/ops.js";
 import { freshHome } from "./helpers.js";
 
 beforeEach(() => {
@@ -61,5 +61,24 @@ describe("skill install", () => {
     fs.mkdirSync(path.join(codex, "skills", "parawatch"), { recursive: true });
     expect(installSkill(targets, { only: ["codex"] })[0]!.result).toBe("skipped");
     expect(installSkill(targets, { only: ["codex"], force: true })[0]!.result).toBe("linked");
+  });
+});
+
+describe("the text hooks give a session", () => {
+  beforeEach(() => {
+    freshHome();
+  });
+
+  it("says news came after the turn, in the project's language", () => {
+    openCard({ kind: "decide", project: "game", title: "Ship it?", options: ["Yes"] });
+    answerCard("c1", { choice: 1 });
+    const items = readInbox("x", { project: "game" }, false);
+    expect(newsText(items, "afterTurn", readState(), "game").split("\n")[0]).toBe("Parawatch: 1 answer(s) on cards for this session, which arrived after your turn ended.");
+    setProjectLang("game", "ko");
+    expect(newsText(items, "afterTurn", readState(), "game").split("\n")).toEqual([
+      "Parawatch: 턴이 끝난 뒤 이 세션에 카드 답 1건이 왔습니다.",
+      '[game] c1 "Ship it?" 1번 고름 (Yes)',
+      "처리한 뒤 `parawatch close <card>` 로 카드를 닫으세요.",
+    ]);
   });
 });

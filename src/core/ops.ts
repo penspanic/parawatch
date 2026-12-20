@@ -9,6 +9,7 @@ import { collectRuns } from "./runs.js";
 import { projectRepo } from "./repos.js";
 import { pathMap, unsyncedFiles } from "./sync.js";
 import { CARD_KINDS, HUMAN, PR_CHANGES, type Card, type CardEditInput, type CardKind, type Claim, type Listener, type PrChange, type PrRef, type PwEvent } from "./types.js";
+import { LANGS, isLang } from "./lang.js";
 
 export { UserError, sessionTitle };
 
@@ -86,6 +87,12 @@ export function addProject(name: string, paths: string[]): void {
     type: "project.add",
     project: { name, paths: paths.map((p) => path.resolve(p)), addedAt: new Date().toISOString() },
   }));
+}
+
+/** Set the language parawatch writes to the project's agents in; "en" is the default. */
+export function setProjectLang(name: string, lang: string): void {
+  if (!isLang(lang)) throw new UserError(`"${lang}" is not a language parawatch writes; use one of ${LANGS.join(", ")}`);
+  appendEvent(() => ({ type: "project.lang", name, lang }));
 }
 
 export function removeProject(name: string): void {

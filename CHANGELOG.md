@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- A project can say which language its agents are written to in: `parawatch project lang <project> ko`. The lines `wait` and `inbox` print, the text the Claude Code hooks add to a turn (also when the `Stop` hook wakes the session) and what the Parawatch app passes to a Codex thread are then in Korean; card and pull request titles and answers stay as written. A session whose turns mostly started from parawatch's English drifted to English replies (#115).
+
 ## 0.3.49 (2026-12-16)
 
 - An agent's pull request comes under "Your turn" at once when the session that opened it has ended (claimed done, or archived), instead of after 10 minutes: no one is left to merge it. Before, one merged within those minutes never showed at the top, and its row sat under a folded, finished session.
