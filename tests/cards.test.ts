@@ -3,14 +3,14 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { promisify } from "node:util";
-import { beforeEach, describe, expect, it } from "vitest";
-import { addProject, answerCard, claimSession, closeCard, commentCard, editCard, linkPr, openCard, readInbox, storedPath, UserError, waitInbox } from "../src/core/ops.js";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { addProject, answerCard, claimSession, closeCard, commentCard, editCard, linkPr, openCard, readInbox, storedPath, takeInbox, UserError, waitInbox } from "../src/core/ops.js";
 import { codexThreadUrl, desktopSessionsDirs, desktopSessionUrl, findDesktopSession, inAppUrl, isCodexThread, resolveGoto, withRemote } from "../src/core/desktop.js";
 import type { Run } from "../src/core/types.js";
 import { attribute } from "../src/core/runs.js";
 import { recentlyClosed, snapshot } from "../src/core/snapshot.js";
 import { fold } from "../src/core/state.js";
-import { readEvents } from "../src/core/store.js";
+import { eventsPath, readEvents } from "../src/core/store.js";
 import { parsePrRef } from "../src/core/github.js";
 import { freshHome } from "./helpers.js";
 
@@ -138,6 +138,31 @@ describe("inbox", () => {
     ask();
     answerCard("c1", { choice: 1 });
     expect(await waitInbox("demo", { project: "demo" }, 200, 50)).toHaveLength(1);
+  });
+
+  it("a wait does not open the log again while nothing in it changed", async () => {
+    ask();
+    const read = vi.spyOn(fs, "readFileSync");
+    try {
+      const opened = () => read.mock.calls.filter(([file]) => file === eventsPath()).length;
+      const waiting = waitInbox("demo", { project: "demo" }, 5000, 10);
+      await new Promise((r) => setTimeout(r, 300));
+      expect(opened()).toBeLessThanOrEqual(2);
+      answerCard("c1", { choice: 2 });
+      expect(await waiting).toHaveLength(1);
+    } finally {
+      read.mockRestore();
+    }
+  });
+
+  it("a wait hears news another reader of its cursor took and put back", async () => {
+    ask();
+    answerCard("c1", { choice: 1 });
+    const { items, undo } = takeInbox("demo", { project: "demo" });
+    expect(items).toHaveLength(1);
+    const waiting = waitInbox("demo", { project: "demo" }, 5000, 20);
+    setTimeout(undo, 150);
+    expect(await waiting).toHaveLength(1);
   });
 });
 
