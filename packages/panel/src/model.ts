@@ -31,6 +31,10 @@ export interface Item {
 }
 
 export const same = (a?: string, b?: string) => !!a && !!b && (a.startsWith(b) || b.startsWith(a));
+/** What the lists call the work of a session that belongs to no project. */
+export const NONE = "No project";
+/** Whether something of this project belongs under the name the human picked. */
+export const inProject = (project: string | undefined, picked: string) => (project ?? NONE) === picked;
 export const isLive = (r: Run) => r.state === "working" || r.state === "waiting";
 export const isStopped = (r: Run) => r.state === "stalled" || r.state === "failed";
 
@@ -208,8 +212,6 @@ export interface BoardLine {
   waiting: Item[];
   done: Item[];
 }
-
-const NONE = "No project";
 
 /** One line per project: the ones that need the human first, then the busy ones. Quiet ones are left out. */
 export function boardLines(you: Item[], s: Snapshot, nameOf: (r: Run) => string): { lines: BoardLine[]; quiet: string[] } {

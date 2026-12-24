@@ -824,6 +824,37 @@ describe("issue and pull request numbers on a card", () => {
   });
 });
 
+describe("sessions that belong to no project", () => {
+  const lost = snapshot({
+    runs: [
+      run({ id: "n1", title: "Try the mouthpiece", project: undefined, state: "idle", asks: { text: "Does it sound right?", via: "text", at: ago(9) } }),
+      run({ id: "n2", title: "Planets", project: undefined }),
+      run({ id: "g1", title: "Marbles", project: "game" }),
+    ],
+  });
+  const none = () => button("No project", $(".pw-projects")!)!;
+
+  it("are listed when No project is picked, as many as its count says", () => {
+    mount(lost);
+    expect(none().querySelector(".pw-count")!.textContent).toBe("1");
+    none().click();
+    expect(count("you")).toBe("1");
+    expect(texts(".pw-list .pw-item-title")).toEqual(["Does it sound right?"]);
+    open("running");
+    expect(count("running")).toBe("2");
+    expect($(".pw-list")!.textContent).not.toContain("Marbles");
+  });
+
+  it("stay picked when one of them is opened from elsewhere", () => {
+    const p = mount(lost);
+    none().click();
+    p.focusTarget("run:n2");
+    expect(none().getAttribute("aria-pressed")).toBe("true");
+    p.focusTarget("run:g1");
+    expect(none().getAttribute("aria-pressed")).toBe("false");
+  });
+});
+
 describe("an agent's pull request waiting on the human", () => {
   const one = pr({ number: 7, title: "Ready to merge", waitingOn: "merge", yourTurn: "merge", session: "s1" });
 
@@ -831,7 +862,12 @@ describe("an agent's pull request waiting on the human", () => {
     mount(snapshot({ prs: [one, pr({ number: 8, title: "In CI", waitingOn: "CI" })] }));
     expect(texts(".pw-list .pw-item-title")).toEqual(["Ready to merge"]);
     expect($(".pw-facts")!.textContent).toContain("Your merge");
-    expect(button("Merge on GitHub")).toBeDefined();
+    // the button only opens the page: the mark alone, with no word that sounds like it merges
+    const mark = button("Open on GitHub", detail())!;
+    expect(mark.textContent).toBe("");
+    expect(mark.querySelector('[data-icon="github"]')).not.toBeNull();
+    mark.click();
+    expect(backend.open).toHaveBeenCalledWith(one.url);
     open("waiting");
     expect(texts(".pw-list .pw-item-title")).toEqual(["In CI"]);
   });

@@ -4,7 +4,7 @@ import { useLayoutEffect, useRef } from "preact/hooks";
 import { projectOf } from "../../../src/core/needs.js";
 import { Age, Bars, Count, Icon, lateBy, SiteIcon } from "./bits";
 import { Detail } from "./detail";
-import { boardLines, doneItems, isLive, isStopped, type Item, runningRoots, stretches, type View, VIEWS } from "./model";
+import { boardLines, doneItems, inProject, isLive, isStopped, type Item, NONE, runningRoots, stretches, type View, VIEWS } from "./model";
 import { still } from "./motion";
 import type { Layout, Panel } from "./panel";
 import { type Lane, Scene } from "./scene";
@@ -303,7 +303,7 @@ function Rest({ p }: { p: Panel }): JSX.Element {
           <h1>{running(p)}</h1>
         </div>
         <div class="pw-body">
-          <Timeline p={p} runs={p.project ? s.runs.filter((r) => projectOf(r, s) === p.project) : s.runs} grouped />
+          <Timeline p={p} runs={p.project ? s.runs.filter((r) => inProject(projectOf(r, s), p.project!)) : s.runs} grouped />
         </div>
       </div>
     );
@@ -371,7 +371,7 @@ export function Lanes({ p, slim }: { p: Panel; slim?: boolean }): JSX.Element {
               onPointerLeave={() => scene.current && (scene.current.hot = undefined)}
             >
               <span class="pw-one">{p.nameOf(r)}</span>
-              <small class="pw-one">{projectOf(r, s) ?? "No project"}</small>
+              <small class="pw-one">{projectOf(r, s) ?? NONE}</small>
             </button>
           ))}
       {slim ? null : <span class="pw-trunk-word">{still() ? "" : "Last 24 hours"}</span>}

@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- The buttons under a pull request, an issue or a notification go to a second line when the window is too narrow for them. Before, the last one was cut off.
+- The button that opens a pull request on GitHub shows GitHub's mark alone. "Merge on GitHub" read as if a click merged it.
+- "No project" lists the sessions that belong to no project. Before, its count showed them and picking it showed an empty list.
+
 ## 0.4.0 (2026-12-24)
 
 - A new window, in two layouts. **Inbox**: lists on the left (For you, Later, Running, Waiting on others, Done today, and each project), what you picked in the middle at a readable size, and the running sessions beside it. **Board**: a line per project with what needs you, runs, waits on others and got done today; a tile opens over the board. Switch at the top left, or with ⌘1 and ⌘2; the choice is remembered. The phone has both, one thing at a time.

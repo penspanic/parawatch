@@ -141,7 +141,7 @@
 }
 .pw-frame.is-inbox {
   display: grid;
-  grid-template-columns: 214px minmax(270px, 330px) minmax(0, 1fr);
+  grid-template-columns: 214px minmax(270px, min(330px, 30%)) minmax(0, 1fr);
   background: var(--face);
 }
 .pw-frame.is-inbox.has-rail {
@@ -1086,8 +1086,17 @@
 .pw-push {
   margin-left: auto;
 }
+.pw-panel .pw-btn.is-mark {
+  padding: 8px 14px;
+}
+.pw-btn.is-mark svg {
+  width: 20px;
+  height: 20px;
+}
+/* a narrow reading side takes what does not fit to the next line */
 .pw-line {
   display: flex;
+  flex-wrap: wrap;
   align-items: flex-end;
   gap: 10px;
 }
@@ -1878,13 +1887,10 @@
 .is-narrow .pw-foot {
   padding-bottom: calc(14px + env(safe-area-inset-bottom));
 }
-.is-narrow .pw-line {
-  flex-wrap: wrap;
-}
 .is-narrow .pw-line .pw-note {
   flex: 1 0 100%;
 }
-.is-narrow .pw-line .pw-btn.is-primary,
+.is-narrow .pw-line .pw-btn.is-primary:not(.is-mark),
 .is-narrow .pw-line .pw-send {
   flex: 1;
 }

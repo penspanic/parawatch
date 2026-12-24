@@ -9,7 +9,7 @@ import { ChatPane } from "./chat";
 import { basename, isMedia, stripFrontmatter, URL_RE } from "./files";
 import { buildMedia, lightChoice, openView } from "./gallery";
 import { splitInlineList } from "./inlineList";
-import { doing, newsOf, prWait, same, under, waitingFor } from "./model";
+import { doing, newsOf, NONE, prWait, same, under, waitingFor } from "./model";
 import { level, tilt } from "./motion";
 import { type Draft, type Panel, said } from "./panel";
 import { linkRefs } from "./refs";
@@ -649,6 +649,15 @@ function LeadPicker({ p, project, waits }: { p: Panel; project: string; waits: s
 
 const label = (x: { repo: string; number?: number }) => `${x.repo.split("/")[1]}${x.number !== undefined ? `#${x.number}` : ""}`;
 
+/** Opens the page on GitHub. Only the mark: it does nothing to what it opens, so it says no verb. */
+function OnGitHub({ p, primary, title = "Open on GitHub", onClick }: { p: Panel; primary?: boolean; title?: string; onClick: (e: JSX.TargetedMouseEvent<HTMLButtonElement>) => void }): JSX.Element {
+  return (
+    <button class={`pw-btn is-mark${primary ? " is-primary" : ""}`} aria-label="Open on GitHub" title={title} onClick={onClick}>
+      <Icon p={p} name="github" />
+    </button>
+  );
+}
+
 function History({ p, items }: { p: Panel; items: NewsItem[] }): JSX.Element | null {
   if (!items.length) return null;
   return (
@@ -668,8 +677,6 @@ function History({ p, items }: { p: Panel; items: NewsItem[] }): JSX.Element | n
 
 function PrDetail({ p, pr }: { p: Panel; pr: PrView }): JSX.Element {
   const key = `pr:${pr.key}`;
-  const review = isReview(pr);
-  const mineToDo = pr.yourTurn || review;
   return (
     <>
       <Head
@@ -697,9 +704,7 @@ function PrDetail({ p, pr }: { p: Panel; pr: PrView }): JSX.Element {
       </Body>
       <Foot>
         <div class="pw-line" data-unseen={pr.yourTurn && !pr.seen ? pr.key : undefined}>
-          <button class="pw-btn is-primary" title={pr.url} onClick={() => p.backend.open(pr.url)}>
-            {mineToDo ? `${pr.yourTurn === "merge" ? "Merge" : "Review"} on GitHub` : "Open on GitHub"}
-          </button>
+          <OnGitHub p={p} primary onClick={() => p.backend.open(pr.url)} />
           {pr.session ? (
             <button class="pw-btn" onClick={() => p.goto(pr.session!)}>
               Open its session
@@ -750,9 +755,7 @@ function NewsDetail({ p, k }: { p: Panel; k: string }): JSX.Element | null {
       </Body>
       <Foot>
         <div class="pw-line">
-          <button class="pw-btn" onClick={() => p.backend.open(n.url)}>
-            Open on GitHub
-          </button>
+          <OnGitHub p={p} onClick={() => p.backend.open(n.url)} />
         </div>
       </Foot>
     </>
@@ -779,9 +782,7 @@ function IssueDetail({ p, i }: { p: Panel; i: IssueView }): JSX.Element {
       </Body>
       <Foot>
         <div class="pw-line">
-          <button class="pw-btn is-primary" onClick={() => p.backend.open(i.url)}>
-            Open on GitHub
-          </button>
+          <OnGitHub p={p} primary onClick={() => p.backend.open(i.url)} />
           {p.backend.issueAside ? (
             <button
               class="pw-btn pw-push"
@@ -816,16 +817,15 @@ function ThreadDetail({ p, t }: { p: Panel; t: InboxThread }): JSX.Element {
       <Body>{t.item ? <History p={p} items={newsOf(p.snapshot!, t.item)} /> : null}</Body>
       <Foot>
         <div class="pw-line">
-          <button
-            class="pw-btn is-primary"
-            title={p.backend.inboxDone ? "Opens the page and marks it read" : t.url}
+          <OnGitHub
+            p={p}
+            primary
+            title={p.backend.inboxDone ? "Open on GitHub and mark it read" : undefined}
             onClick={(e) => {
               p.backend.open(t.url);
               if (p.backend.inboxDone) read(e.currentTarget);
             }}
-          >
-            Open on GitHub
-          </button>
+          />
           {p.backend.inboxDone ? (
             <button class="pw-btn pw-push" title="Here and on GitHub" onClick={(e) => read(e.currentTarget)}>
               Mark read
@@ -912,7 +912,7 @@ function RunDetail({ p, r }: { p: Panel; r: Run }): JSX.Element {
       <Head
         crumb={
           <>
-            <b>{project ?? "No project"}</b>
+            <b>{project ?? NONE}</b>
             {r.task ? <span>{r.task}</span> : null}
             <span title={settingsFull(r) ?? undefined}>{settingsLine(r) ?? r.runtime}</span>
             {r.device ? <span>{`on ${r.device}`}</span> : null}
