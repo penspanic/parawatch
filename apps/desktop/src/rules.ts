@@ -3,22 +3,18 @@
  * badge counts, and which events become a system notification.
  */
 import type { Card, PwEvent, Snapshot } from "../../../src/core/types.js";
+import { needsCount, todos } from "../../../src/core/needs.js";
 import { inboxReason } from "../../../src/core/words.js";
 import type { AboutInfo, UpdateState } from "./prefs.js";
 import type { AppUpdateStep } from "../../../src/core/appUpdate.js";
 
 const KIND_WORD: Record<Card["kind"], string> = { decide: "Decide", try: "Try", block: "Blocked", todo: "To do" };
 
-/**
- * What needs the human now: open cards that are not to-dos, deployments waiting for approval, and
- * agents' pull requests waiting on their review or merge that they have not seen yet.
- */
-export function needsYou(s: Snapshot | undefined): number {
-  return (s?.cards.filter((c) => c.status === "open" && c.kind !== "todo").length ?? 0) + (s?.deploys?.length ?? 0) + (s?.prs?.filter((p) => p.yourTurn && !p.seen).length ?? 0);
-}
+/** What the badge counts: what waits on the human now and they have not seen (see core/needs.ts). */
+export const needsYou = needsCount;
 
 export function toDo(s: Snapshot | undefined): number {
-  return s?.cards.filter((c) => c.status === "open" && c.kind === "todo").length ?? 0;
+  return todos(s).length;
 }
 
 /** Some agent is busy right now, so the menu bar icon shows movement. */

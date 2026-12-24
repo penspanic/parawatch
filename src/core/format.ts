@@ -2,6 +2,7 @@ import { attachLines } from "./media.js";
 import { settingsLine } from "./model.js";
 import type { InboxItem } from "./ops.js";
 import { langOf, words, type Lang } from "./lang.js";
+import { cardStart } from "./needs.js";
 import type { State } from "./state.js";
 import type { SyncStatus } from "./sync.js";
 import type { Card, DeployView, InboxThread, IssueView, NewsItem, PrView, Run } from "./types.js";
@@ -105,11 +106,6 @@ export function clean(s: string): string {
 
 const KIND_LABEL: Record<Card["kind"], string> = { decide: "decide", try: "try", block: "blocked", todo: "to do" };
 const KIND_PAINT: Record<Card["kind"], Paint> = { decide: "yellow", try: "cyan", block: "red", todo: "blue" };
-
-/** When the matter came up: `since` when it is older than the card, else when the card opened. */
-export function cardStart(c: Card): string {
-  return c.since && c.since < c.openedAt ? c.since : c.openedAt;
-}
 
 /** Cards as aligned rows: id, kind, project, title, age. */
 export function cardRows(cards: Card[], v: View = PLAIN, now = Date.now(), indent = "", extra: Record<string, string> = {}): string[] {

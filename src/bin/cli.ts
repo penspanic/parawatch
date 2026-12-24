@@ -63,6 +63,7 @@ import { mediaHints } from "../core/media.js";
 import { watchCommand } from "../core/watch.js";
 import { CODEX_APP } from "../core/codexWake.js";
 import { readAppUpdateStatus, requestAppUpdate, waitForAppUpdate } from "../core/appUpdate.js";
+import { needs, todos, waitingPrs, type NeedKind } from "../core/needs.js";
 import { SCHEMA_VERSION, type Card } from "../core/types.js";
 
 const collect = (v: string, prev: string[] = []) => [...prev, v];
@@ -701,23 +702,25 @@ program
       return;
     }
     const { cards, runs } = snap;
-    const prs = snap.prs ?? [];
     const v = view({ wide: o.wide });
     const now = Date.now();
     const head = (title: string, n: number | string, ...extra: string[]) =>
       v.color ? `\x1b[1m${title}\x1b[0m  \x1b[2m${n}${extra.join("")}\x1b[0m` : `${title}  ${n}${extra.join("")}`;
-    const open = cards.filter((c) => c.status === "open" && c.kind !== "todo");
-    const todo = cards.filter((c) => c.status === "open" && c.kind === "todo");
-    // answered, but no session gets it: no owner left and no lead in the project
-    const stranded = cards.filter((c) => c.status === "answered" && c.unrouted);
-    const answered = cards.filter((c) => c.status === "answered" && !c.unrouted);
-    const strandedPrs = prs.filter((p) => p.unrouted && !p.yourTurn);
+    // what needs the human is worked out in one place (core/needs.ts), for the app too
+    const need = needs(snap);
+    const of = (kind: NeedKind) => need.filter((n) => n.kind === kind);
+    const open = of("card").map((n) => n.card!);
     // a session held by a permission prompt needs the human as much as a card does
-    const prompts = runs.filter((r) => r.asks?.via === "permission");
-    const askers = runs.filter((r) => r.asks && r.asks.via !== "permission");
-    const turns = prs.filter((p) => p.yourTurn);
-    const reviews = prs.filter((p) => p.reviewRequested && !p.mine && !p.yourTurn);
-    const waiting = prs.filter((p) => !(p.reviewRequested && !p.mine) && !p.unrouted && !p.yourTurn);
+    const prompts = of("permission").map((n) => n.run!);
+    const askers = of("ask").map((n) => n.run!);
+    const turns = of("turn").map((n) => n.pr!);
+    const reviews = of("review").map((n) => n.pr!);
+    // answered, but no session gets it: no owner left and no lead in the project
+    const stranded = of("stranded").flatMap((n) => n.card ?? []);
+    const strandedPrs = of("stranded").flatMap((n) => n.pr ?? []);
+    const todo = todos(snap);
+    const answered = cards.filter((c) => c.status === "answered" && !c.unrouted);
+    const waiting = waitingPrs(snap);
     const ls = snap.listeners ?? [];
     const out: string[] = [];
     out.push(head("NEEDS YOU", open.length + prompts.length + turns.length || "nothing"));

@@ -12,43 +12,15 @@ body {
 [hidden] {
   display: none !important;
 }
+/* the panel fills the screen and scrolls inside itself, so the lists' tabs stay under the thumb */
 #panel {
   box-sizing: border-box;
-  padding: 0 env(safe-area-inset-right) calc(32px + env(safe-area-inset-bottom)) env(safe-area-inset-left);
+  height: 100dvh;
+  overflow: hidden;
+  padding: env(safe-area-inset-top) env(safe-area-inset-right) 0 env(safe-area-inset-left);
+  background: var(--list);
 }
-#panel > .pw-feed,
-#panel > .pw-board {
-  margin-left: max(12px, calc((100% - 720px) / 2));
-  margin-right: max(12px, calc((100% - 720px) / 2));
-}
-#panel.pw-split > .pw-board,
-#panel.pw-split > .pw-feed {
-  margin: 0;
-}
-#panel.pw-split {
-  padding-left: 12px;
-  padding-right: 12px;
-}
-#panel > .pw-head {
-  position: sticky;
-  top: 0;
-  z-index: 10;
-  padding: env(safe-area-inset-top) 12px 0;
-  margin-bottom: 10px;
-  background: color-mix(in srgb, var(--background-secondary) 82%, transparent);
-  -webkit-backdrop-filter: saturate(1.6) blur(14px);
-  backdrop-filter: saturate(1.6) blur(14px);
-}
-#panel > .pw-head .pw-status {
-  min-height: 44px;
-  padding: 0;
-  justify-content: flex-end;
-  row-gap: 0;
-}
-#panel > .pw-head .pw-icon-btn svg {
-  width: 17px;
-  height: 17px;
-}
+
 /* a 16px field keeps iOS from zooming in when it takes focus */
 textarea,
 input {
@@ -76,34 +48,6 @@ input:focus {
 }
 .markdown-rendered a {
   color: var(--text-accent);
-}
-#toast {
-  position: fixed;
-  left: 12px;
-  right: 12px;
-  bottom: calc(12px + env(safe-area-inset-bottom));
-  padding: 10px 12px;
-  border-radius: var(--radius-m);
-  background: var(--text-normal);
-  color: var(--background-primary);
-  font-size: var(--font-ui-small);
-  opacity: 0;
-  transform: translateY(6px);
-  transition:
-    opacity 150ms ease,
-    transform 150ms ease;
-  pointer-events: none;
-  z-index: 50;
-}
-#toast.is-shown {
-  opacity: 1;
-  transform: none;
-  pointer-events: auto;
-}
-#toast {
-  display: flex;
-  align-items: center;
-  gap: 10px;
 }
 
 /* ---------------------------------------------------------------- pairing and this phone */
@@ -213,11 +157,6 @@ input:focus {
   overflow-wrap: anywhere;
 }
 
-/* on a phone the hide button is always shown; keep it at the row's end, off the names */
-.pw-run > .pw-run-hide {
-  left: auto;
-  right: 4px;
-}
 /* a choice of a few words, as one row of buttons */
 .pa-choice {
   display: flex;

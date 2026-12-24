@@ -47,7 +47,7 @@ function mount(runs: Run[], withChat = true): Panel {
   return p;
 }
 
-const title = (text: string) => [...root.querySelectorAll<HTMLElement>(".pw-run-title")].find((t) => t.textContent === text)!;
+const x1 = run({ id: "x1", title: "Icons job", runtime: "codex", kind: "exec" });
 const flush = () => new Promise((r) => setTimeout(r, 0));
 
 beforeEach(() => {
@@ -70,25 +70,27 @@ beforeEach(() => {
 
 describe("Codex conversations in the panel", () => {
   it("a Codex run opens as a conversation, here or from another machine; with no chat in the host it does not", async () => {
-    mount([
+    const p = mount([
       run({ id: "lead", title: "Lead" }),
       run({ id: "x1", title: "Icons job", runtime: "codex", kind: "exec", parent: "lead" }),
       run({ id: "x2", title: "PC job", runtime: "codex", kind: "exec", device: "winpc" }),
     ]);
-    expect(title("PC job").classList.contains("is-link")).toBe(true);
-    expect(title("PC job").title).toContain("from winpc");
-    title("Icons job").click();
+    p.focusTarget("run:x1");
     await flush();
     expect(goto).not.toHaveBeenCalled();
     expect(chat.open).toHaveBeenCalledWith("x1");
-    expect(root.classList.contains("pw-chatting")).toBe(true);
-    expect(root.querySelector(".pw-chat-name")?.textContent).toBe("Fix the login");
+    expect(root.querySelector(".pw-detail .pw-chat-name")?.textContent).toBe("Fix the login");
     expect(root.querySelector(".pw-chat-note")?.textContent).toMatch(/gpt-test · read only/);
+    p.focusTarget("run:x2");
+    await flush();
+    expect(chat.close).toHaveBeenCalledWith("x1");
+    expect(chat.open).toHaveBeenCalledWith("x2");
 
     document.body.innerHTML = '<div id="panel"></div>';
     root = document.getElementById("panel")!;
-    mount([run({ id: "x1", title: "Icons job", runtime: "codex", kind: "exec" })], false);
-    expect(title("Icons job").classList.contains("is-link")).toBe(false);
+    mount([run({ id: "x1", title: "Icons job", runtime: "codex", kind: "exec" })], false).focusTarget("run:x1");
+    expect(root.querySelector(".pw-chat")).toBeNull();
+    expect(root.querySelector(".pw-detail h1")?.textContent).toBe("Icons job");
   });
 
   it("waits for the other machine, then names it where the conversation runs", async () => {
@@ -106,7 +108,7 @@ describe("Codex conversations in the panel", () => {
 
   it("shows messages, folds a run of steps with its failures counted, and opens a step's output", async () => {
     const p = mount([run({ id: "x1", title: "Icons job", runtime: "codex", kind: "exec" })]);
-    p.openChat(run({ id: "x1", title: "Icons job", runtime: "codex", kind: "exec" }));
+    p.openChat(x1);
     await flush();
     const list = root.querySelector(".pw-chat-list")!;
     expect(list.querySelector(".is-user")?.textContent).toBe("Fix the login");
@@ -122,8 +124,8 @@ describe("Codex conversations in the panel", () => {
   });
 
   it("Enter sends; Enter while an input method is composing does not; Shift+Enter does not", async () => {
-    const p = mount([]);
-    p.openChat(run({ id: "x1", title: "Icons job", runtime: "codex", kind: "exec" }));
+    const p = mount([x1]);
+    p.openChat(x1);
     await flush();
     const box = root.querySelector<HTMLTextAreaElement>(".pw-chat-input")!;
     box.value = "다음은?";
@@ -138,8 +140,8 @@ describe("Codex conversations in the panel", () => {
   });
 
   it("while Codex answers it shows what it does with a Stop; a refusal shows instead of the settings", async () => {
-    const p = mount([]);
-    p.openChat(run({ id: "x1", title: "Icons job", runtime: "codex", kind: "exec" }));
+    const p = mount([x1]);
+    p.openChat(x1);
     await flush();
     push("x1", state({ sending: true, live: "Running npm test" }));
     expect(root.querySelector(".pw-chat-live")?.textContent).toBe("Running npm test");
@@ -152,19 +154,18 @@ describe("Codex conversations in the panel", () => {
     expect(root.querySelector(".pw-chat-live")).toBeNull();
   });
 
-  it("Esc closes it and the board and feed come back; the draft is kept for next time", async () => {
-    const p = mount([]);
-    const r = run({ id: "x1", title: "Icons job", runtime: "codex", kind: "exec" });
-    p.openChat(r);
+  it("Esc closes it and the lists come back; the draft is kept for next time", async () => {
+    const p = mount([x1]);
+    p.openChat(x1);
     await flush();
     const box = root.querySelector<HTMLTextAreaElement>(".pw-chat-input")!;
     box.value = "half a thought";
     box.dispatchEvent(new Event("input"));
     root.querySelector(".pw-chat")!.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
     expect(root.querySelector(".pw-chat")).toBeNull();
-    expect(root.classList.contains("pw-chatting")).toBe(false);
+    expect(root.querySelector(".pw-list")).not.toBeNull();
     expect(chat.close).toHaveBeenCalledWith("x1");
-    p.openChat(r);
+    p.openChat(x1);
     expect(root.querySelector<HTMLTextAreaElement>(".pw-chat-input")!.value).toBe("half a thought");
   });
 
@@ -172,8 +173,8 @@ describe("Codex conversations in the panel", () => {
     chat.open = vi.fn(async () => {
       throw new Error("That session is no longer listed.");
     });
-    const p = mount([]);
-    p.openChat(run({ id: "x1", title: "Icons job", runtime: "codex", kind: "exec" }));
+    const p = mount([x1]);
+    p.openChat(x1);
     await flush();
     expect(root.querySelector(".pw-chat-empty")?.textContent).toBe("That session is no longer listed.");
   });

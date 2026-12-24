@@ -27,7 +27,7 @@ An agent claims the project the work is for, not the folder it runs in, and clai
 
 An approval (`ask --action`) shows the exact command and the text it sends, with Do it and Don't, so the human can say yes without opening the session.
 
-The human can dismiss a card that no longer matters, with the x on the card in the app or `parawatch dismiss <card> -n "why"`. The card closes without an answer, and the agent that asked gets "dismissed by the human" at its next `wait` or `inbox`.
+The human can dismiss a card that no longer matters, with Dismiss on the card in the app or `parawatch dismiss <card> -n "why"`. The card closes without an answer, and the agent that asked gets "dismissed by the human" at its next `wait` or `inbox`.
 
 `parawatch edit <card>` changes a card after the fact: its kind, wording, task, who asked or `--since`. `parawatch goto <card>` opens the session that asked in the Claude desktop app, or a Codex thread in the Codex app (`--copy` also puts a line about the card on the clipboard, to paste there); sessions outside the apps get the `claude --resume` or `codex resume` command instead.
 
