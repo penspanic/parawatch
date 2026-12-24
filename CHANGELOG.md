@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.4.0 (2026-12-24)
 
 - A new window, in two layouts. **Inbox**: lists on the left (For you, Later, Running, Waiting on others, Done today, and each project), what you picked in the middle at a readable size, and the running sessions beside it. **Board**: a line per project with what needs you, runs, waits on others and got done today; a tile opens over the board. Switch at the top left, or with ⌘1 and ⌘2; the choice is remembered. The phone has both, one thing at a time.
 - Everything that needs you is one list with one word for what to do (Choose, Try, Do, Merge, Review, Reply, Allow, Deploy), and the badge, the menu bar, `status` and the window count it the same way. A session that asked in its chat, or that a permission prompt holds, is in it too.
