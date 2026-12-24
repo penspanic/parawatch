@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.4.1 (2026-12-24)
 
 - The buttons under a pull request, an issue or a notification go to a second line when the window is too narrow for them. Before, the last one was cut off.
 - The button that opens a pull request on GitHub shows GitHub's mark alone. "Merge on GitHub" read as if a click merged it.
