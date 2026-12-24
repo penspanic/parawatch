@@ -574,7 +574,10 @@ function ReplyBar({ p, c, choices, light }: { p: Panel; c: Card; choices: boolea
           />
           <button class={`pw-btn pw-send${armed || written || primary ? " is-primary" : ""}`} disabled={busy || !(armed || written || primary)} onClick={(e) => send(e.currentTarget)}>
             {say}
-            <kbd>{armed ? "↩" : "⌘↩"}</kbd>
+            <kbd aria-label={armed ? "Enter" : "Command Enter"}>
+              {armed ? null : <Icon key="command" p={p} name="command" />}
+              <Icon key="enter" p={p} name="corner-down-left" />
+            </kbd>
           </button>
           <button
             class={`pw-btn pw-dismiss${arming ? " is-sure" : ""}`}
