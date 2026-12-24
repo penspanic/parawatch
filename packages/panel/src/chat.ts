@@ -61,7 +61,6 @@ export class ChatPane {
   private state?: ChatState;
   private unfolded = new Set<string>();
   private off?: () => void;
-  private sizer = () => this.fit();
 
   constructor(
     readonly run: Run,
@@ -112,8 +111,6 @@ export class ChatPane {
 
   /** Start watching; call once the pane is in the page. */
   start(): void {
-    window.addEventListener("resize", this.sizer);
-    this.fit();
     this.off = this.backend.onUpdate((id, s) => {
       if (id === this.run.id) this.set(s);
     });
@@ -125,16 +122,9 @@ export class ChatPane {
   }
 
   dispose(): void {
-    window.removeEventListener("resize", this.sizer);
     this.off?.();
     this.backend.close(this.run.id);
     this.root.remove();
-  }
-
-  /** The pane fills the window below where it starts. */
-  private fit(): void {
-    const top = this.root.getBoundingClientRect().top;
-    this.root.style.height = `${Math.max(240, window.innerHeight - Math.max(0, top) - 8)}px`;
   }
 
   private grow(): void {
@@ -180,11 +170,6 @@ export class ChatPane {
   private renderHead(): void {
     const h = this.header;
     h.replaceChildren();
-    const back = el("button", "pw-icon-btn clickable-icon pw-chat-back", undefined, h);
-    this.host.icon(back, "arrow-left");
-    back.title = "Back (Esc)";
-    back.setAttribute("aria-label", "Back");
-    back.onclick = () => this.onClose();
     const text = el("div", "pw-chat-title", undefined, h);
     el("div", "pw-chat-name", this.state?.view?.title ?? this.run.title, text);
     const v = this.state?.view;

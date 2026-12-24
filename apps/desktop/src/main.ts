@@ -41,7 +41,8 @@ const MAX_MEDIA_BYTES = 200 * 1024 * 1024;
 
 /** Open at login lives with the system, not in this file. */
 interface Settings extends Omit<Prefs, "openAtLogin"> {
-  bounds?: { x: number; y: number; width: number; height: number };
+  /** where the window stood; `bounds`, from before 0.4, was for a window one column wide */
+  place?: { x: number; y: number; width: number; height: number };
 }
 
 const DEFAULTS: Settings = { sinceHours: 6, notify: true, theme: "system", keepClosed: 20, checkUpdates: true, serviceIcons: true, updateCli: true, remoteChat: false, runTitles: "both", wakeCodex: true };
@@ -732,7 +733,7 @@ function createTray(): void {
 // ------------------------------------------------------------------ appearance
 
 // The window's own colours follow nativeTheme: the page's prefers-color-scheme comes from it.
-const WINDOW_BG = { light: "#f3f4f6", dark: "#131417" };
+const WINDOW_BG = { light: "#eceef1", dark: "#141619" };
 
 function windowBackground(): string {
   return nativeTheme.shouldUseDarkColors ? WINDOW_BG.dark : WINDOW_BG.light;
@@ -807,9 +808,9 @@ function startHidden(): boolean {
 }
 
 function createWindow(): void {
-  const b = settings.bounds;
+  const b = settings.place;
   win = new BrowserWindow({
-    width: b?.width ?? 440,
+    width: b?.width ?? 1360,
     height: b?.height ?? 860,
     x: b?.x,
     y: b?.y,
@@ -818,8 +819,8 @@ function createWindow(): void {
     title: "Parawatch",
     show: false,
     backgroundColor: windowBackground(),
-    // on macOS the status row is the title bar, with the window buttons inset at its left
-    ...(process.platform === "darwin" ? { titleBarStyle: "hiddenInset" as const, trafficLightPosition: { x: 16, y: 16 } } : {}),
+    // on macOS the strip on top is the title bar, with the window buttons inset at its left
+    ...(process.platform === "darwin" ? { titleBarStyle: "hiddenInset" as const, trafficLightPosition: { x: 18, y: 19 } } : {}),
     icon: process.platform === "darwin" ? undefined : nativeImage.createFromBuffer(artPng("app", 256)),
     webPreferences: {
       preload: path.join(__dirname, "preload.cjs"),
@@ -847,7 +848,7 @@ function createWindow(): void {
   });
   const remember = () => {
     if (!win || win.isDestroyed() || win.isMinimized() || win.isFullScreen()) return;
-    settings.bounds = win.getBounds();
+    settings.place = win.getBounds();
     saveSettings();
   };
   win.on("moved", remember);

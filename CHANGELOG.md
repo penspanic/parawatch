@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- A new window, in two layouts. **Inbox**: lists on the left (For you, Later, Running, Waiting on others, Done today, and each project), what you picked in the middle at a readable size, and the running sessions beside it. **Board**: a line per project with what needs you, runs, waits on others and got done today; a tile opens over the board. Switch at the top left, or with ⌘1 and ⌘2; the choice is remembered. The phone has both, one thing at a time.
+- Everything that needs you is one list with one word for what to do (Choose, Try, Do, Merge, Review, Reply, Allow, Deploy), and the badge, the menu bar, `status` and the window count it the same way. A session that asked in its chat, or that a permission prompt holds, is in it too.
+- After an answer the next thing opens, and a chip with your answer travels to the session that gets it. The keyboard does all of it: ↑ and ↓ (or j and k) move, a number picks an option, Enter sends it, r writes a note, Esc goes back.
+- With nothing for you, the window shows the running sessions as lanes that join the day's line, with a dot for each pull request that landed. It is drawn from what they did in the last hour, stands still when they do, and with reduced motion in the system settings nothing moves.
+- The desktop window opens wider the first time after this update; where you put it is remembered from then on.
+- A click on a session in a list shows it; the arrow at its end, or a double click, opens it. Before, a click opened it.
 - A section of the panel folds and opens again after its count changed. The click acted on a copy that was not on screen, so a folded list of pull requests stayed shut until the next change.
 
 ## 0.3.50 (2026-12-21)

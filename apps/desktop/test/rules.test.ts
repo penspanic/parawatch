@@ -254,8 +254,8 @@ describe("deployments waiting for the human", () => {
   });
 
   it("counts one waiting as needing the human", () => {
-    expect(needsYou({ cards: [], deploys: [{}] } as never)).toBe(1);
-    expect(needsYou({ cards: [] } as never)).toBe(0);
+    expect(needsYou({ cards: [], runs: [], deploys: [{ key: "k", title: "Release", repo: "kim/game", environments: ["production"], since: "t" }] } as never)).toBe(1);
+    expect(needsYou({ cards: [], runs: [] } as never)).toBe(0);
   });
 });
 

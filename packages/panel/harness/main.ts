@@ -146,7 +146,7 @@ const cards: Card[] = [
     comments: [{ seq: 1, at: at(2), by: "agent", text: "Build is installed on this Mac." }],
   },
   {
-    id: "c6",
+    id: "c10",
     kind: "block",
     project: "app",
     title: "Install the iPad simulator runtime",

@@ -69,7 +69,7 @@ Claude Code wakes the moment you answer, because `parawatch wait` runs as a back
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/card-dark.png">
-  <img src="docs/card-light.png" alt="A card in the desktop app: the question, two screenshots from the agent and three options, the second one picked." width="640">
+  <img src="docs/card-light.png" alt="The desktop app's inbox: what needs you on the left, a card with a picture for each choice in the middle, the running sessions on the right." width="820">
 </picture>
 
 | Card | When an agent opens it |
@@ -85,12 +85,12 @@ Every session, its subagents and its `codex exec` jobs, grouped by project, with
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/agents-dark.png">
-  <img src="docs/agents-light.png" alt="The desktop app's chart of the last hour, grouped by project: lead sessions with their subagents and a codex exec job, one run stalled, one session that asked in its chat." width="640">
+  <img src="docs/agents-light.png" alt="The desktop app's board: a line per project with what needs you, what runs, what waits on others and what got done today, and the running sessions drawn as lanes on top." width="640">
 </picture>
 
 ### Pull requests
 
-Read through the GitHub CLI you are already signed in to. Each open pull request shows what it waits on (a review, CI, the merge queue) and for how long. Its news wakes the session that owns it, like an answer. Issues someone assigned to you show next to the reviews asked of you, with a notification when one comes in or someone comments on it; they wake no agent. Notifications another person caused on GitHub (a mention, a comment on your thread) are picked out from the ones your own account made through agents, and can be marked read on GitHub from parawatch. What changed today, merges included, stays under Recent, and a desktop notification opens the window at what it was about.
+Read through the GitHub CLI you are already signed in to. Each open pull request shows what it waits on (a review, CI, the merge queue) and for how long. Its news wakes the session that owns it, like an answer. Issues someone assigned to you show under Later, with a notification when one comes in or someone comments on it; they wake no agent. Notifications another person caused on GitHub (a mention, a comment on your thread) are picked out from the ones your own account made through agents, and can be marked read on GitHub from parawatch. What changed today, merges included, stays under Done today, and a desktop notification opens the window at what it was about.
 
 ### In a terminal
 

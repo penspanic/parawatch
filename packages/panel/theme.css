@@ -1,22 +1,49 @@
-/* The theme variables the panel uses. The names follow Obsidian's, where the panel started. */
+/*
+ * The colors. A few faces from the back to the front (desk, side, list, face, raised), three weights
+ * of ink, and four that mean something: act (what a press does), you (the human's turn), go (runs),
+ * bad (stopped). The second group gives them the names the viewer, the conversation and the settings
+ * screen use.
+ */
 :root {
   color-scheme: light dark;
-  --background-primary: #ffffff;
-  --background-secondary: #f3f4f6;
-  --background-modifier-border: #e2e4e8;
-  --background-modifier-hover: rgba(17, 24, 39, 0.045);
-  --text-normal: #16181c;
-  --text-muted: #5a6069;
-  --text-faint: #9399a2;
-  --text-accent: #2160dc;
-  --text-error: #d93a40;
-  --interactive-normal: #ffffff;
-  --interactive-hover: #f3f4f6;
-  --interactive-accent: #2b6cf0;
+  --desk: #e4e6ea;
+  --side: #eceef1;
+  --list: #f6f7f9;
+  --face: #ffffff;
+  --raised: #ffffff;
+  --tile: #f0f1f4;
+  --ink: #14161a;
+  --mid: #4f5661;
+  --dim: #69717c;
+  --line: #d9dce1;
+  --line2: #e6e8ec;
+  --lane: #a3abb6;
+  --act: #1f5fe0;
+  --act-hot: #1a52c6;
+  --act-text: #1f5fe0;
+  --you: #f2a516;
+  --on-you: #241700;
+  --you-text: #8a5800;
+  --go: #1a8748;
+  --on-go: #ffffff;
+  --bad: #c62a36;
+  --bad-fill: #c62a36;
+  --background-primary: var(--face);
+  --background-secondary: var(--list);
+  --background-modifier-border: var(--line);
+  --text-normal: var(--ink);
+  --text-muted: var(--mid);
+  --text-faint: var(--dim);
+  --text-accent: var(--act-text);
+  --text-error: var(--bad);
+  --interactive-normal: var(--face);
+  --interactive-hover: var(--list);
+  --interactive-accent: var(--act);
+  --color-red: var(--bad);
+  --color-green: var(--go);
+  --color-yellow: var(--you-text);
+  --background-modifier-hover: rgba(17, 24, 39, 0.055);
   --text-on-accent: #ffffff;
-  --color-red: #dc2f3c;
-  --color-yellow: #a16207;
-  --color-green: #1f9d55;
   --color-cyan: #0e9384;
   --font-ui-smaller: 12px;
   --font-ui-small: 13px;
@@ -28,43 +55,57 @@
   --radius-m: 10px;
 }
 :root[data-theme="dark"] {
-  --background-primary: #1c1d21;
-  --background-secondary: #131417;
-  --background-modifier-border: #2c2e33;
-  --background-modifier-hover: rgba(255, 255, 255, 0.055);
-  --text-normal: #ececef;
-  --text-muted: #a3a8b0;
-  --text-faint: #6c717a;
-  --text-accent: #79a6ff;
-  --text-error: #ff6b70;
-  --interactive-normal: #1c1d21;
-  --interactive-hover: #26282d;
-  --interactive-accent: #4d86ff;
-  --color-red: #ff6369;
-  --color-yellow: #e2b33c;
-  --color-green: #3ccb7f;
+  --desk: #0e0f12;
+  --side: #141619;
+  --list: #191b1f;
+  --face: #202328;
+  --raised: #3a3e46;
+  --tile: #1a1c20;
+  --ink: #f0f1f3;
+  --mid: #b0b6bf;
+  --dim: #8f97a2;
+  --line: #32363d;
+  --line2: #292c32;
+  --lane: #5f6772;
+  --act: #2f6aea;
+  --act-hot: #4079f2;
+  --act-text: #85adff;
+  --you: #f5b13a;
+  --on-you: #241700;
+  --you-text: #ffc766;
+  --go: #46c680;
+  --on-go: #04210f;
+  --bad: #ff7a80;
+  --bad-fill: #c93540;
+  --background-modifier-hover: rgba(255, 255, 255, 0.065);
   --color-cyan: #2fc4b2;
-  --pw-site-icon-bg: rgba(255, 255, 255, 0.92);
 }
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
-    --background-primary: #1c1d21;
-    --background-secondary: #131417;
-    --background-modifier-border: #2c2e33;
-    --background-modifier-hover: rgba(255, 255, 255, 0.055);
-    --text-normal: #ececef;
-    --text-muted: #a3a8b0;
-    --text-faint: #6c717a;
-    --text-accent: #79a6ff;
-    --text-error: #ff6b70;
-    --interactive-normal: #1c1d21;
-    --interactive-hover: #26282d;
-    --interactive-accent: #4d86ff;
-    --color-red: #ff6369;
-    --color-yellow: #e2b33c;
-    --color-green: #3ccb7f;
+    --desk: #0e0f12;
+    --side: #141619;
+    --list: #191b1f;
+    --face: #202328;
+    --raised: #3a3e46;
+    --tile: #1a1c20;
+    --ink: #f0f1f3;
+    --mid: #b0b6bf;
+    --dim: #8f97a2;
+    --line: #32363d;
+    --line2: #292c32;
+    --lane: #5f6772;
+    --act: #2f6aea;
+    --act-hot: #4079f2;
+    --act-text: #85adff;
+    --you: #f5b13a;
+    --on-you: #241700;
+    --you-text: #ffc766;
+    --go: #46c680;
+    --on-go: #04210f;
+    --bad: #ff7a80;
+    --bad-fill: #c93540;
+    --background-modifier-hover: rgba(255, 255, 255, 0.065);
     --color-cyan: #2fc4b2;
-    --pw-site-icon-bg: rgba(255, 255, 255, 0.92);
   }
 }
 
@@ -78,10 +119,10 @@ button {
   padding: 4px 10px;
   cursor: pointer;
 }
-button:hover {
+button:where(:hover) {
   background: var(--interactive-hover);
 }
-button:disabled {
+button:where(:disabled) {
   opacity: 0.5;
   cursor: default;
 }
