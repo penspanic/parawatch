@@ -2,7 +2,7 @@
 import type { JSX } from "preact";
 import { projectOf } from "../../../src/core/needs.js";
 import { Lane, lateBy, RunName, SiteIcon } from "./bits";
-import { doing, runTone } from "./model";
+import { doing, runTone, NONE } from "./model";
 import { CHART_SPANS, type Panel } from "./panel";
 import { groupRuns } from "./tree";
 import type { Run } from "./types";
@@ -35,7 +35,7 @@ export function Timeline({ p, runs, grouped = false }: { p: Panel; runs: Run[]; 
       </div>
       {groupRuns(placed, now, p.expanded).map((g) => (
         <div key={g.name} class="pw-tl-group">
-          {grouped ? <h2>{g.name === "other" ? "No project" : g.name}</h2> : null}
+          {grouped ? <h2>{g.name === "other" ? NONE : g.name}</h2> : null}
           {g.rows.map((row) => {
             if (!("run" in row))
               return (

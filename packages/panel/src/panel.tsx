@@ -7,7 +7,7 @@
  */
 import { h, render } from "preact";
 import { fly, morph, ring, settle, spots } from "./motion";
-import { allNeeds, doneItems, laterItems, needItem, runningItems, waitingItems, type Item, type View, VIEWS } from "./model";
+import { allNeeds, doneItems, inProject, laterItems, needItem, runningItems, waitingItems, type Item, type View, VIEWS } from "./model";
 import type { GalleryContext } from "./gallery";
 import { runLabelText, type RunTitles } from "./runTitle";
 import type { Backend, Card, Reply, Run, Snapshot } from "./types";
@@ -214,7 +214,7 @@ export class Panel {
             : view === "waiting"
               ? waitingItems(s)
               : doneItems(s);
-    return all.filter((i) => (view === "you" || view === "later" ? !this.gone.has(i.key) : true) && (!project || i.project === project));
+    return all.filter((i) => (view === "you" || view === "later" ? !this.gone.has(i.key) : true) && (!project || inProject(i.project, project)));
   }
 
   /** How many of what needs the human also counts in the badge. */
@@ -398,7 +398,7 @@ export class Panel {
       this.view = to;
       const item = this.items(to, null).find((i) => i.key === key);
       if (item?.tucked) this.folds.set(`${to}:${item.group}`, true);
-      if (this.project && item?.project !== this.project) this.project = undefined;
+      if (this.project && !(item && inProject(item.project, this.project))) this.project = undefined;
     }
     this.sel = key;
     this.armed = undefined;
