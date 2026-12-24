@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- A section of the panel folds and opens again after its count changed. The click acted on a copy that was not on screen, so a folded list of pull requests stayed shut until the next change.
+
 ## 0.3.50 (2026-12-21)
 
 - A project can say which language its agents are written to in: `parawatch project lang <project> ko`. The lines `wait` and `inbox` print, the text the Claude Code hooks add to a turn (also when the `Stop` hook wakes the session) and what the Parawatch app passes to a Codex thread are then in Korean; card and pull request titles and answers stay as written. A session whose turns mostly started from parawatch's English drifted to English replies (#115).

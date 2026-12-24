@@ -1093,12 +1093,16 @@ export class Panel {
     return body;
   }
 
-  /** Make `head` open and shut `box`, remembering the choice under `stored`. */
+  /**
+   * Make `head` open and shut `box`, remembering the choice under `stored`. A redraw may move a new
+   * head into the section already on screen (`reconcile`), so a click folds the section the head is
+   * in by then, not the detached copy it was drawn in.
+   */
   private foldable(box: HTMLElement, head: HTMLElement, stored: string, startCollapsed = false): void {
     const isShut = () => (startCollapsed ? !this.collapsed.has(stored) : this.collapsed.has(stored));
     const apply = () => {
       const shut = isShut();
-      box.classList.toggle("is-collapsed", shut);
+      (head.parentElement ?? box).classList.toggle("is-collapsed", shut);
       head.setAttribute("aria-expanded", String(!shut));
     };
     const toggle = () => {

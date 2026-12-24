@@ -818,6 +818,23 @@ describe("an agent's pull request waiting on the human", () => {
   });
 });
 
+describe("folding a section", () => {
+  const waiting = (...n: number[]) => snapshot({ prs: n.map((i) => pr({ number: i, title: `PR ${i}` })) });
+  const press = () => sec("waiting")!.querySelector<HTMLElement>(":scope > .pw-fold-head")!.click();
+  const shut = () => sec("waiting")!.classList.contains("is-collapsed");
+
+  it("works after its count changed, folded or open", () => {
+    const p = mount(waiting(1));
+    p.update(waiting(1, 2));
+    press();
+    expect(shut()).toBe(true);
+    p.update(waiting(1, 2, 3));
+    expect(shut()).toBe(true);
+    press();
+    expect(shut()).toBe(false);
+  });
+});
+
 describe("the Refresh button", () => {
   const button = () => head().querySelector<HTMLButtonElement>('button[aria-label="Refresh"]')!;
 
