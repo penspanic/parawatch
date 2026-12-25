@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.4.5 (2026-12-26)
 
 - Pictures no longer blink when you go from one to the next or between side by side and the slider: the one before stays until the next can be seen. In a comparison the names no longer start at the top and drop to their place; everything shows at once, where it belongs.
 - The app does much less at each refresh. It started git twice for every project and read every recent agent log again, holding the window and its pictures up for up to a second on a busy machine. It now reads what git keeps on disk and only the logs that changed: a fifth of the CPU, and an eighth of the time.
