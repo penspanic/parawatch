@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.4.3 (2026-12-25)
 
 - To-dos are in sight again. The board shows them in each project's line, under what needs you, with their number at the top; since 0.4.0 it left them out. In the inbox their list is called "To do", not "Later".
 
