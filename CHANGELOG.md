@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Going to the next video of a comparison starts it from its beginning. It started where the last one was left, so after watching one to its end the next was over at once. Side by side and the slider still play them at the same moment.
+
 ## 0.4.5 (2026-12-26)
 
 - Pictures no longer blink when you go from one to the next or between side by side and the slider: the one before stays until the next can be seen. In a comparison the names no longer start at the top and drop to their place; everything shows at once, where it belongs.

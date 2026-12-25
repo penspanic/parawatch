@@ -184,3 +184,33 @@ describe("changing pictures in the viewer", () => {
     expect(document.body.classList.contains("pw-resting")).toBe(false);
   });
 });
+
+describe("changing videos in the viewer", () => {
+  const items: ViewerItem[] = ["a", "b"].map((f, i) => ({ file: `/x/${f}.mp4`, src: `${f}.mp4`, video: true, caption: f, group: 0, option: i + 1 }));
+  const host = { icon: () => {}, openExternal: () => {} };
+  const key = (k: string) => document.dispatchEvent(new KeyboardEvent("keydown", { key: k, bubbles: true }));
+  const now = () => document.querySelector<HTMLVideoElement>(".pw-viewer:not(.is-closing) .pw-viewer-stage > video:not(.is-leaving)")!;
+  /** the video's file is in, `at` seconds of a minute played */
+  const played = (v: HTMLVideoElement, at: number, how: { paused?: boolean; ended?: boolean } = {}) => {
+    Object.defineProperty(v, "duration", { value: 60, configurable: true });
+    v.dispatchEvent(new Event("loadedmetadata"));
+    if (at) v.currentTime = at;
+    Object.defineProperty(v, "paused", { value: how.paused ?? false, configurable: true });
+    Object.defineProperty(v, "ended", { value: how.ended ?? false, configurable: true });
+  };
+
+  it.each([
+    ["watched to its end", 60, { paused: true, ended: true }],
+    ["stopped halfway", 30, { paused: true }],
+    ["still playing", 30, {}],
+  ])("after one %s, the next plays from its beginning", (_, at, how) => {
+    const close = openViewer(document, items, 0, host, { mode: "one" });
+    played(now(), at, how);
+    key("ArrowRight");
+    expect(now().src).toContain("b.mp4");
+    played(now(), 0);
+    expect(now().currentTime).toBe(0);
+    expect(now().autoplay).toBe(true);
+    close();
+  });
+});

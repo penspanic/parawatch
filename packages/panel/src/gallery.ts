@@ -158,13 +158,12 @@ export function buildMedia(ctx: GalleryContext, files: string[], row: HTMLElemen
       layers.forEach((l, j) => (l.hidden = j !== k));
       tabs.forEach((b, j) => b.classList.toggle("is-on", j === k));
       item.title = members[k]!;
-      // a video comparison keeps the same moment, and keeps playing if it was
+      // each video keeps its own place: the next starts from its beginning, not where the last was
+      // left. Seeing the same moment of both is what side by side and the slider are for
       const now = layers[k];
-      if (was instanceof HTMLVideoElement && now instanceof HTMLVideoElement) {
-        const playing = !was.paused;
+      if (was instanceof HTMLVideoElement && now instanceof HTMLVideoElement && !was.paused && !was.ended) {
         was.pause();
-        if (Number.isFinite(was.currentTime)) now.currentTime = was.currentTime;
-        if (playing) void now.play().catch(() => {});
+        void now.play().catch(() => {});
       }
     };
 
