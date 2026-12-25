@@ -7,7 +7,7 @@
  */
 import { h, render } from "preact";
 import { fly, morph, ring, settle, spots } from "./motion";
-import { allNeeds, doneItems, inProject, laterItems, needItem, runningItems, waitingItems, type Item, type View, VIEWS } from "./model";
+import { allNeeds, doneItems, inProject, needItem, runningItems, todoItems, waitingItems, type Item, type View, VIEWS } from "./model";
 import type { GalleryContext } from "./gallery";
 import { runLabelText, type RunTitles } from "./runTitle";
 import type { Backend, Card, Reply, Run, Snapshot } from "./types";
@@ -207,14 +207,14 @@ export class Panel {
     const all =
       view === "you"
         ? allNeeds(s).map((n) => needItem(n, this.nameOf))
-        : view === "later"
-          ? laterItems(s)
+        : view === "todo"
+          ? todoItems(s)
           : view === "running"
             ? runningItems(s, this.nameOf)
             : view === "waiting"
               ? waitingItems(s)
               : doneItems(s);
-    return all.filter((i) => (view === "you" || view === "later" ? !this.gone.has(i.key) : true) && (!project || inProject(i.project, project)));
+    return all.filter((i) => (view === "you" || view === "todo" ? !this.gone.has(i.key) : true) && (!project || inProject(i.project, project)));
   }
 
   /** How many of what needs the human also counts in the badge. */
@@ -230,7 +230,7 @@ export class Panel {
   /** Forget handled rows once a snapshot agrees, or when it goes on disagreeing. */
   private settleGone(): void {
     if (!this.gone.size) return;
-    const still = new Set([...allNeeds(this.snapshot).map((n) => n.key), ...(this.snapshot ? laterItems(this.snapshot).map((i) => i.key) : [])]);
+    const still = new Set([...allNeeds(this.snapshot).map((n) => n.key), ...(this.snapshot ? todoItems(this.snapshot).map((i) => i.key) : [])]);
     for (const [k, at] of this.gone) if (!still.has(k) || Date.now() - at > GONE_MS) this.gone.delete(k);
   }
 
@@ -302,14 +302,23 @@ export class Panel {
     this.draw();
   }
 
-  /** Show one project in the inbox, from the board. */
+  /** Show one project in the inbox, from the board: the first list with something in it, to-dos last. */
   openProject(p: string): void {
+    const has = (v: View) => this.items(v, p).length > 0;
+    this.toInbox(VIEWS.find((v) => v !== "todo" && has(v)) ?? (has("todo") ? "todo" : this.view), p);
+  }
+
+  /** Show the to-dos of every project in the inbox, from the board. */
+  openTodos(): void {
+    this.toInbox("todo");
+  }
+
+  private toInbox(view: View, project?: string): void {
     morph(this.root, () => {
       this.layout = "inbox";
       remember(LAYOUT_KEY, "inbox");
-      this.project = p;
-      const v = VIEWS.find((x) => x !== "later" && this.items(x).length);
-      if (v) this.view = v;
+      this.project = project;
+      this.view = view;
       this.sel = undefined;
       this.follow();
       this.paint();

@@ -4,8 +4,8 @@ import { inboxReason, newsWords } from "../../../src/core/words.js";
 import { clean } from "./tree";
 import type { Card, IssueView, Listener, NewsItem, PrView, Run, Snapshot } from "./types";
 
-export type View = "you" | "later" | "running" | "waiting" | "done";
-export const VIEWS: View[] = ["you", "later", "running", "waiting", "done"];
+export type View = "you" | "todo" | "running" | "waiting" | "done";
+export const VIEWS: View[] = ["you", "todo", "running", "waiting", "done"];
 export type Tone = "you" | "go" | "bad" | "wait" | "rest";
 
 export interface Item {
@@ -101,10 +101,11 @@ const issueItem = (i: IssueView): Item => {
 
 const cardItem = (c: Card, over: Partial<Item>): Item => ({ key: `card:${c.id}`, title: clean(c.title), project: c.project, sub: c.from ?? c.task ?? "", at: cardStart(c), tone: "rest", ...over });
 
-export function laterItems(s: Snapshot): Item[] {
+/** What only the human can do and nothing waits on: to-do cards, then the issues assigned to them. */
+export function todoItems(s: Snapshot): Item[] {
   const issues = s.issues ?? [];
   return [
-    ...todos(s).map((c) => cardItem(c, { group: "To do" })),
+    ...todos(s).map((c) => cardItem(c, {})),
     ...issues.filter((i) => !i.aside).map((i) => ({ ...issueItem(i), group: "Assigned to you" })),
     ...issues.filter((i) => i.aside).map((i) => ({ ...issueItem(i), group: "Set aside", tucked: true })),
   ];
@@ -208,24 +209,26 @@ export function allNeeds(s: Snapshot | undefined): Need[] {
 export interface BoardLine {
   project: string;
   you: Item[];
+  todo: Item[];
   running: Item[];
   waiting: Item[];
   done: Item[];
 }
 
 /** One line per project: the ones that need the human first, then the busy ones. Quiet ones are left out. */
-export function boardLines(you: Item[], s: Snapshot, nameOf: (r: Run) => string): { lines: BoardLine[]; quiet: string[] } {
+export function boardLines(you: Item[], todo: Item[], s: Snapshot, nameOf: (r: Run) => string): { lines: BoardLine[]; quiet: string[] } {
   const by = new Map<string, BoardLine>();
   const line = (p = NONE) => {
-    if (!by.has(p)) by.set(p, { project: p, you: [], running: [], waiting: [], done: [] });
+    if (!by.has(p)) by.set(p, { project: p, you: [], todo: [], running: [], waiting: [], done: [] });
     return by.get(p)!;
   };
   for (const i of you) line(i.project).you.push(i);
+  for (const i of todo) if (!i.tucked) line(i.project).todo.push(i);
   for (const i of runningItems(s, nameOf)) if (!i.tucked) line(i.project).running.push(i);
   for (const i of waitingItems(s)) if (!i.tucked) line(i.project).waiting.push(i);
   for (const i of doneItems(s)) line(i.project).done.push(i);
   const all = [...by.values()];
-  const busy = (l: BoardLine) => l.you.length + l.running.length + l.waiting.length + l.done.length > 0;
+  const busy = (l: BoardLine) => l.you.length + l.todo.length + l.running.length + l.waiting.length + l.done.length > 0;
   const lines = all.filter(busy).sort((a, b) => Number(b.you.length > 0) - Number(a.you.length > 0) || Number(a.project === NONE) - Number(b.project === NONE) || b.running.length - a.running.length || b.waiting.length - a.waiting.length || a.project.localeCompare(b.project));
   const quiet = [...new Set([...all.filter((l) => !busy(l)).map((l) => l.project), ...s.projects.map((p) => p.name).filter((p) => !by.has(p))])].sort();
   return { lines, quiet };
