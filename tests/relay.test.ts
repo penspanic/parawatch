@@ -203,7 +203,8 @@ describe("two machines through a relay", () => {
     expect(Object.keys(readMirrorState(c.space, path.join(root, "a-state.json")).files).sort()).toEqual(["attachments/two/shot.png", "events/a.jsonl"]);
   }, 25_000);
 
-  it("deletes nothing when the folder reads empty while it runs", async () => {
+  // Windows does not let a folder with a watch in it be moved away
+  it.skipIf(process.platform === "win32")("deletes nothing when the folder reads empty while it runs", async () => {
     const c = await space();
     const a = machine("a", c);
     a.write("events/a.jsonl", "{}\n");

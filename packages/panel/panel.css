@@ -2275,6 +2275,11 @@
 }
 
 /* the viewer: over the whole window, the page dimmed behind it; dark in both themes */
+/* under the viewer nothing moves (motion.ts, rest) */
+.pw-resting .pw-bars i.is-now,
+.pw-resting .pw-lane i.is-live::after {
+  animation-play-state: paused;
+}
 .pw-viewer {
   position: fixed;
   inset: 0;
@@ -2324,6 +2329,9 @@
 }
 .pw-viewer-img.is-ready {
   opacity: 1;
+}
+/* only the first picture comes in softly: the next ones take the place of one already there */
+.pw-viewer-img.is-first.is-ready {
   animation: pw-viewer-pop 160ms ease-out;
 }
 @keyframes pw-viewer-pop {
@@ -2337,6 +2345,13 @@
 }
 .pw-viewer.is-panning .pw-viewer-img {
   cursor: grabbing;
+}
+.pw-viewer-video:not(.is-ready) {
+  opacity: 0;
+}
+/* what was shown before, under what replaces it until that can be seen */
+.pw-viewer-stage > .is-leaving {
+  pointer-events: none;
 }
 .pw-viewer-video {
   max-width: calc(100% - 48px);
@@ -2489,6 +2504,9 @@
   display: flex;
   flex-direction: column;
   gap: 8px;
+}
+.pw-cmp.is-loading {
+  visibility: hidden;
 }
 .pw-viewer.has-nav .pw-cmp {
   left: 64px;
@@ -2708,7 +2726,7 @@ video.pw-cmp-media {
 }
 @media (prefers-reduced-motion: reduce) {
   .pw-viewer,
-  .pw-viewer-img.is-ready {
+  .pw-viewer-img.is-first.is-ready {
     animation: none;
   }
 }

@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+- Pictures no longer blink when you go from one to the next or between side by side and the slider: the one before stays until the next can be seen. In a comparison the names no longer start at the top and drop to their place; everything shows at once, where it belongs.
+- The app does much less at each refresh. It started git twice for every project and read every recent agent log again, holding the window and its pictures up for up to a second on a busy machine. It now reads what git keeps on disk and only the logs that changed: a fifth of the CPU, and an eighth of the time.
+- The relay looked at every attachment once a second and wrote its whole record to disk at each beat of another machine, around 8% of a core with 7,000 attachments. It now lists the attachments when something in there changes, and saves twice a minute. It also no longer downloads what it has just sent.
+- With a picture open, what moves on the page behind it rests: it was blurred again at every frame.
+- Fixed: a file that came in from another machine while this one was uploading could be deleted on the relay, and then on every machine.
+
 ## 0.4.4 (2026-12-25)
 
 - What a card says is no longer crowded out by its choices. When they would leave it too little room they fold to one line, which opens and folds them; a number key opens them too. On a phone the title scrolls away with the text, and the answer takes one line until you write in it. On a wide window the choices sit two in a row.

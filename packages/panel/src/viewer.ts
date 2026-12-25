@@ -8,6 +8,7 @@
  * the next time.
  */
 
+import { rest } from "./motion";
 import { openCompare, type Compare, type CompareMode, type Moment } from "./compare";
 
 export interface ViewerItem {
@@ -80,6 +81,8 @@ export function openViewer(doc: Document, items: ViewerItem[], start: number, ho
   };
 
   const root = el("div", "pw-viewer", doc.body);
+  // the page behind is blurred, so anything moving there makes the whole window drawn again each frame
+  rest(doc, true);
   root.tabIndex = -1;
   root.setAttribute("role", "dialog");
   root.setAttribute("aria-modal", "true");
@@ -173,10 +176,20 @@ export function openViewer(doc: Document, items: ViewerItem[], start: number, ho
     const members = g === undefined ? [] : items.map((x, k) => (x.group === g ? k : -1)).filter((k) => k >= 0);
     return members.length > 1 ? members : [];
   };
+  /** what was shown before stays until what replaces it can be seen, so nothing goes dark in between */
+  let leaving: HTMLElement[] = [];
+  const left = () => {
+    for (const e of leaving) e.remove();
+    leaving = [];
+  };
+
   /** where the videos are now, to carry to the next way of showing them */
   const momentNow = (): Moment | undefined => (cmp ? cmp.moment() : media instanceof HTMLVideoElement ? { t: media.currentTime, playing: !media.paused } : undefined);
 
+  /** counts what was shown, so a picture that loads late does not end the wait of a newer one */
+  let turn = 0;
   const show = (i: number) => {
+    const shown = ++turn;
     const before = items[index];
     const beforeIndex = index;
     const kept = { nw, nh, scale, tx, ty };
@@ -189,10 +202,23 @@ export function openViewer(doc: Document, items: ViewerItem[], start: number, ho
     // and a video comparison keeps the moment, and keeps playing if it was
     const moment = sameGroup ? momentNow() : undefined;
     if (media instanceof HTMLVideoElement) media.pause();
+    // the last thing that was really seen; one that never came up leaves nothing to keep
+    const seen = [...stage.children].filter((e): e is HTMLElement => !leaving.includes(e as HTMLElement));
+    const up = seen.filter((e) => (e.classList.contains("pw-cmp") ? !e.classList.contains("is-loading") : e.classList.contains("is-ready")));
     cmp?.destroy();
     cmp = undefined;
     media = undefined;
-    stage.replaceChildren();
+    if (up.length) {
+      left();
+      leaving = up;
+      for (const e of up) {
+        e.classList.add("is-leaving");
+        if (e.parentNode !== stage) stage.prepend(e);
+      }
+    }
+    for (const e of seen) if (!up.includes(e)) e.remove();
+    /** nothing was on screen before: the picture comes in softly */
+    const first = !leaving.length;
     root.classList.remove("is-zoomed");
     modes.hidden = !members.length;
     bar.querySelector<HTMLElement>(".pw-viewer-modes-sep")!.hidden = !members.length;
@@ -210,13 +236,21 @@ export function openViewer(doc: Document, items: ViewerItem[], start: number, ho
         members.map((k) => items[k]!),
         mode as CompareMode,
         { icon: (e, n) => host.icon(e, n) },
-        { moment, onZoom: drawCompare },
+        { moment, onZoom: drawCompare, onShown: () => shown === turn && left() },
       );
       drawCompare();
     } else if (item.video) {
       level.textContent = "";
       level.disabled = zoomIn.disabled = zoomOut.disabled = true;
       const v = el("video", "pw-viewer-video", stage);
+      const up = () => {
+        v.classList.add("is-ready");
+        if (shown === turn) left();
+      };
+      v.addEventListener("loadedmetadata", up, { once: true });
+      v.addEventListener("error", up, { once: true });
+      // a phone saving data may load nothing until play is pressed: the controls must be there
+      win.setTimeout(up, 600);
       v.controls = true;
       v.autoplay = !moment || moment.playing;
       v.setAttribute("controlslist", "nodownload noremoteplayback");
@@ -224,10 +258,14 @@ export function openViewer(doc: Document, items: ViewerItem[], start: number, ho
       v.src = item.src;
       media = v;
     } else {
-      const img = el("img", "pw-viewer-img", stage);
+      const img = el("img", first ? "pw-viewer-img is-first" : "pw-viewer-img", stage);
+      // painted with the frame it is shown in, not some frames later
+      img.decoding = "sync";
+      img.addEventListener("error", () => shown === turn && left());
       img.alt = basename(item.file);
       img.draggable = false;
       img.addEventListener("load", () => {
+        if (shown !== turn) return;
         nw = img.naturalWidth;
         nh = img.naturalHeight;
         if (same && nw === kept.nw && nh === kept.nh) {
@@ -236,6 +274,7 @@ export function openViewer(doc: Document, items: ViewerItem[], start: number, ho
           draw();
         } else toFit();
         img.classList.add("is-ready");
+        left();
       });
       img.src = item.src;
       media = img;
@@ -390,6 +429,7 @@ export function openViewer(doc: Document, items: ViewerItem[], start: number, ho
     cmp?.destroy();
     cmp = undefined;
     root.classList.add("is-closing");
+    if (!doc.querySelector(".pw-viewer:not(.is-closing)")) rest(doc, false);
     const remove = () => root.remove();
     root.addEventListener("animationend", remove, { once: true });
     win.setTimeout(remove, 200);
