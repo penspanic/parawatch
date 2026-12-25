@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.4.4 (2026-12-25)
 
 - What a card says is no longer crowded out by its choices. When they would leave it too little room they fold to one line, which opens and folds them; a number key opens them too. On a phone the title scrolls away with the text, and the answer takes one line until you write in it. On a wide window the choices sit two in a row.
 - The words of a choice are no longer cut off when a card has many: the choices scroll instead of being squeezed.
