@@ -5,7 +5,7 @@
  * signal, a stopped one ends in red. The trunk is the day: a dot for each pull request that landed,
  * placed by when. Nothing in it is made up; a lane that does nothing stays still.
  */
-import { still } from "./motion";
+import { MOVES, resting, still } from "./motion";
 
 export interface Lane {
   key: string;
@@ -63,6 +63,7 @@ export class Scene {
     this.sizer = new ResizeObserver(() => this.resize());
     this.sizer.observe(canvas);
     document.addEventListener("visibilitychange", this.wake);
+    document.addEventListener(MOVES, this.wake);
     this.resize();
   }
 
@@ -79,6 +80,7 @@ export class Scene {
     this.raf = 0;
     this.sizer.disconnect();
     document.removeEventListener("visibilitychange", this.wake);
+    document.removeEventListener(MOVES, this.wake);
   }
 
   private wake = (): void => {
@@ -89,7 +91,7 @@ export class Scene {
 
   private tick = (t: number): void => {
     this.raf = 0;
-    if (!this.canvas.isConnected || document.hidden) return;
+    if (!this.canvas.isConnected || document.hidden || resting()) return;
     if (t - this.last >= 1000 / FPS - 2) {
       this.last = t;
       this.draw(t);

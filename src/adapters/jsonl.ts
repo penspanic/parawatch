@@ -1,5 +1,31 @@
 import fs from "node:fs";
 
+/**
+ * What was made of each file, kept until the file changes. A long-running process (the desktop
+ * app) looks at every recent log at each refresh, and nearly all of them are as they were.
+ */
+export class FileMemo<T> {
+  private kept = new Map<string, { size: number; mtimeMs: number; value: T }>();
+  private used = new Set<string>();
+
+  /** `read()` for a file as `st` has it, or what it gave the last time when the file is the same. */
+  get(file: string, st: fs.Stats, read: () => T): T {
+    this.used.add(file);
+    const hit = this.kept.get(file);
+    if (hit && hit.size === st.size && hit.mtimeMs === st.mtimeMs) return hit.value;
+    // `st` is from before the reading: a line added meanwhile shows as a change the next time
+    const value = read();
+    this.kept.set(file, { size: st.size, mtimeMs: st.mtimeMs, value });
+    return value;
+  }
+
+  /** Forget the files nobody asked for since the last sweep. */
+  sweep(): void {
+    for (const f of this.kept.keys()) if (!this.used.has(f)) this.kept.delete(f);
+    this.used.clear();
+  }
+}
+
 /** Read up to `bytes` from the start of a file, dropping a torn last line. */
 export function readHeadLines(file: string, bytes: number): unknown[] {
   const fd = fs.openSync(file, "r");

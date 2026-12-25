@@ -137,3 +137,50 @@ describe("the viewer's ways of showing a comparison", () => {
     expect(document.querySelector<HTMLElement>(".pw-viewer-tabs")!.hidden).toBe(false);
   });
 });
+
+describe("changing pictures in the viewer", () => {
+  const items: ViewerItem[] = ["a", "b", "c"].map((f, i) => ({ file: `/x/${f}.png`, src: `${f}.png`, video: false, caption: f, group: 0, option: i + 1 }));
+  const host = { icon: () => {}, openExternal: () => {} };
+  const load = (img: Element, w = 400, h = 300) => {
+    Object.defineProperty(img, "naturalWidth", { value: w, configurable: true });
+    Object.defineProperty(img, "naturalHeight", { value: h, configurable: true });
+    img.dispatchEvent(new Event("load"));
+  };
+  const images = () => [...document.querySelectorAll<HTMLImageElement>(".pw-viewer-stage > img")].map((i) => `${i.alt}${i.classList.contains("is-leaving") ? " (leaving)" : ""}`);
+
+  it("keeps the last picture up until the next one can be seen", () => {
+    const close = openViewer(document, items, 0, host, { mode: "one" });
+    load(document.querySelector(".pw-viewer-img")!);
+    const key = (k: string) => document.dispatchEvent(new KeyboardEvent("keydown", { key: k, bubbles: true }));
+    key("ArrowRight");
+    expect(images()).toEqual(["a.png (leaving)", "b.png"]);
+    // gone past before it loaded: the one really seen still holds the place
+    const b = document.querySelector('.pw-viewer-img[alt="b.png"]')!;
+    key("ArrowRight");
+    expect(images()).toEqual(["a.png (leaving)", "c.png"]);
+    load(b);
+    expect(images()).toEqual(["a.png (leaving)", "c.png"]);
+    load(document.querySelector('.pw-viewer-img[alt="c.png"]')!);
+    expect(images()).toEqual(["c.png"]);
+    close();
+  });
+
+  it("shows a comparison once every picture has its place, one that does not load included", () => {
+    const close = openViewer(document, items, 0, host, { mode: "side" });
+    const cmp = document.querySelector(".pw-viewer:not(.is-closing) .pw-cmp")!;
+    const imgs = [...cmp.querySelectorAll("img")];
+    load(imgs[0]!);
+    load(imgs[1]!);
+    expect(cmp.classList.contains("is-loading")).toBe(true);
+    imgs[2]!.dispatchEvent(new Event("error"));
+    expect(cmp.classList.contains("is-loading")).toBe(false);
+    close();
+  });
+
+  it("holds what moves without end on the page while it is open", () => {
+    const close = openViewer(document, items, 0, host, { mode: "one" });
+    expect(document.body.classList.contains("pw-resting")).toBe(true);
+    close();
+    expect(document.body.classList.contains("pw-resting")).toBe(false);
+  });
+});

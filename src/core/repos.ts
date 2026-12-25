@@ -10,23 +10,62 @@ export function remoteRepo(url: string): string | undefined {
   return m ? `${m[1]}/${m[2]}`.toLowerCase() : undefined;
 }
 
+/** The git folder a checkout shares with its worktrees; undefined when `dir` is not the top of a checkout. */
+function commonGitDir(dir: string): string | undefined {
+  try {
+    const git = path.join(dir, ".git");
+    if (!fs.statSync(git).isFile()) return git;
+    const to = /^gitdir:\s*(.+)$/m.exec(fs.readFileSync(git, "utf8"))?.[1]?.trim();
+    if (!to) return undefined;
+    const own = path.resolve(dir, to);
+    const common = path.join(own, "commondir");
+    return fs.existsSync(common) ? path.resolve(own, fs.readFileSync(common, "utf8").trim()) : own;
+  } catch {
+    return undefined;
+  }
+}
+
 /** The `origin` remote of a checkout, read from its git config (a worktree points at the main one's). */
 export function originOf(dir: string): string | undefined {
+  const git = commonGitDir(dir);
+  if (!git) return undefined;
   try {
-    let git = path.join(dir, ".git");
-    if (fs.statSync(git).isFile()) {
-      const to = /^gitdir:\s*(.+)$/m.exec(fs.readFileSync(git, "utf8"))?.[1]?.trim();
-      if (!to) return undefined;
-      git = path.resolve(dir, to);
-      const common = path.join(git, "commondir");
-      if (fs.existsSync(common)) git = path.resolve(git, fs.readFileSync(common, "utf8").trim());
-    }
     const config = fs.readFileSync(path.join(git, "config"), "utf8");
     const url = /\[remote "origin"\][^[]*?\burl\s*=\s*(\S+)/.exec(config)?.[1];
     return url ? remoteRepo(url) : undefined;
   } catch {
     return undefined;
   }
+}
+
+/**
+ * Every checkout of the repository whose top is `dir`: the main one and its worktrees, as
+ * `git worktree list` has them. Read from git's own files: this runs for every project at each
+ * refresh, and starting git twice for each held the app up for a third of a second. A folder
+ * inside a bigger repository (a notes vault, a monorepo package) has no `.git` of its own and gets
+ * nothing, so it does not claim the whole repository.
+ */
+export function checkoutsOf(dir: string): string[] {
+  const git = commonGitDir(dir);
+  if (!git) return [];
+  const out = path.basename(git) === ".git" ? [path.dirname(git)] : [];
+  const trees = path.join(git, "worktrees");
+  let names: string[] = [];
+  try {
+    names = fs.readdirSync(trees);
+  } catch {
+    // no worktrees
+  }
+  for (const n of names) {
+    try {
+      // the path of the worktree's `.git` file, from this folder when it is relative
+      const link = fs.readFileSync(path.join(trees, n, "gitdir"), "utf8").trim();
+      if (link) out.push(path.dirname(path.resolve(trees, n, link)));
+    } catch {
+      // being added or removed
+    }
+  }
+  return out;
 }
 
 /**

@@ -3,7 +3,7 @@ import os from "node:os";
 import path from "node:path";
 import type { Run } from "../core/types.js";
 import { applyStall } from "./claudeCode.js";
-import { isObj, lastLineWith, logActivity, oneLine, readHeadLines, readHeadText, readTailLines, str, textValues } from "./jsonl.js";
+import { FileMemo, isObj, lastLineWith, logActivity, oneLine, readHeadLines, readHeadText, readTailLines, str, textValues } from "./jsonl.js";
 import type { Adapter, ScanOptions } from "./index.js";
 
 const HEAD_BYTES = 128 * 1024;
@@ -191,9 +191,9 @@ export const codex: Adapter = {
       for (const f of files) {
         const file = path.join(dir, f);
         try {
-          if (fs.statSync(file).mtimeMs < opts.sinceMs) continue;
-          const run: Run = { ...readCodexLog(readHeadLines(file, HEAD_BYTES), readTailLines(file, TAIL_BYTES), () => readHeadText(file, RAW_HEAD_BYTES)), source: file };
-          if (!run.model) Object.assign(run, settingsInMiddle(file));
+          const st = fs.statSync(file);
+          if (st.mtimeMs < opts.sinceMs) continue;
+          const run: Run = { ...logs.get(file, st, () => readLog(file)), source: file };
           run.activity = logActivity(file, opts.now);
           applyStall(run, undefined, opts.now);
           runs.push(run);
@@ -202,6 +202,14 @@ export const codex: Adapter = {
         }
       }
     }
+    logs.sweep();
     return runs;
   },
 };
+
+const logs = new FileMemo<Omit<Run, "source">>();
+
+function readLog(file: string): Omit<Run, "source"> {
+  const run = readCodexLog(readHeadLines(file, HEAD_BYTES), readTailLines(file, TAIL_BYTES), () => readHeadText(file, RAW_HEAD_BYTES));
+  return run.model ? run : { ...run, ...settingsInMiddle(file) };
+}

@@ -3,9 +3,11 @@ import type http from "node:http";
 import type { AddressInfo } from "node:net";
 import os from "node:os";
 import path from "node:path";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { RelayClient, RelayMirror, joinCode, newKey, open, readJoinCode, readMirrorState, seal, sealedName, writeDurable, writeDurableSoon, type RelayConfig } from "../src/core/relay.js";
 import { createRelayServer } from "../src/relay/server.js";
+
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 let root: string;
 let server: http.Server;
@@ -144,6 +146,107 @@ describe("two machines through a relay", () => {
       .map((e) => fs.readFileSync(path.join(e.parentPath, e.name)).toString("latin1"))
       .join("\n");
     for (const secret of ["Ship it", "card.answered", "events/mac", "attachments", "PNGDATA"]) expect(stored).not.toContain(secret);
+  });
+
+  it("does not delete a file that came in while it was sending another", async () => {
+    const c = await space();
+    const a = machine("a", c);
+    a.write("attachments/shot.png", "from a");
+    await a.m.once();
+    const dir = path.join(root, "b");
+    fs.mkdirSync(dir);
+    fs.writeFileSync(path.join(dir, "own.txt"), "from b");
+    // a pull runs beside the push: here it lands in the middle of the first upload
+    let pulled = false;
+    const b: RelayMirror = new RelayMirror({
+      dir,
+      config: c,
+      stateFile: path.join(root, "b-state.json"),
+      fetch: async (input, init) => {
+        if (init?.method === "PUT" && !pulled) {
+          pulled = true;
+          await b.pull(0);
+        }
+        return fetch(input, init);
+      },
+    });
+    await b.push();
+    expect(pulled).toBe(true);
+    await a.m.once();
+    expect(a.read("attachments/shot.png")).toBe("from a");
+    expect(fs.readFileSync(path.join(dir, "attachments", "shot.png"), "utf8")).toBe("from a");
+    expect(a.read("own.txt")).toBe("from b");
+  });
+
+  it("while it runs, sends and deletes attachments without listing them all at each look", async () => {
+    const c = await space();
+    const a = machine("a", c);
+    a.write("events/a.jsonl", "{}\n");
+    a.write("attachments/one/shot.png", "one");
+    const walk = vi.spyOn(a.m as unknown as { walk(rel: string, ...rest: unknown[]): void }, "walk");
+    const listed = () => walk.mock.calls.filter(([rel]) => rel === "attachments").length;
+    const done = a.m.run();
+    const there = new RelayClient(c);
+    const names = async () => (await there.changes(0)).changes.filter((x) => !x.deleted).length;
+    await vi.waitFor(async () => expect(await names()).toBe(2), { timeout: 5000 });
+    await sleep(2500);
+    const before = listed();
+    await sleep(2500);
+    expect(listed()).toBe(before);
+    a.write("attachments/two/shot.png", "two");
+    await vi.waitFor(async () => expect(await names()).toBe(3), { timeout: 5000 });
+    fs.rmSync(path.join(a.dir, "attachments", "one", "shot.png"));
+    await vi.waitFor(async () => expect(await names()).toBe(2), { timeout: 5000 });
+    a.m.stop();
+    await done;
+    // what it had not saved yet is written when it stops
+    expect(Object.keys(readMirrorState(c.space, path.join(root, "a-state.json")).files).sort()).toEqual(["attachments/two/shot.png", "events/a.jsonl"]);
+  }, 25_000);
+
+  // Windows does not let a folder with a watch in it be moved away
+  it.skipIf(process.platform === "win32")("deletes nothing when the folder reads empty while it runs", async () => {
+    const c = await space();
+    const a = machine("a", c);
+    a.write("events/a.jsonl", "{}\n");
+    a.write("attachments/shot.png", "one");
+    const done = a.m.run();
+    const there = new RelayClient(c);
+    const left = async () => (await there.changes(0)).changes.filter((x) => !x.deleted).length;
+    await vi.waitFor(async () => expect(await left()).toBe(2), { timeout: 5000 });
+    fs.renameSync(a.dir, `${a.dir}-away`);
+    fs.mkdirSync(a.dir);
+    await sleep(2500);
+    expect(await left()).toBe(2);
+    a.m.stop();
+    await done;
+  }, 15_000);
+
+  it("does not bring back down what it just sent", async () => {
+    const c = await space();
+    const got: string[] = [];
+    const dir = path.join(root, "a");
+    fs.mkdirSync(dir);
+    const a = new RelayMirror({
+      dir,
+      config: c,
+      stateFile: path.join(root, "a-state.json"),
+      fetch: (input, init) => {
+        if (!init?.method && String(input).includes("/files/")) got.push(String(input));
+        return fetch(input, init);
+      },
+    });
+    fs.writeFileSync(path.join(dir, "note.txt"), "one");
+    await a.once();
+    await a.pull(0);
+    expect(got).toEqual([]);
+    // another machine's change to the same file still comes in
+    const b = machine("b", c);
+    await b.m.once();
+    b.write("note.txt", "two, from b");
+    await b.m.once();
+    await a.pull(0);
+    expect(fs.readFileSync(path.join(dir, "note.txt"), "utf8")).toBe("two, from b");
+    expect(got).toHaveLength(1);
   });
 
   it("a change made here and not yet sent wins over one that came in", async () => {

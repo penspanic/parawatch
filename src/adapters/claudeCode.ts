@@ -2,7 +2,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import type { Run, RunState } from "../core/types.js";
-import { isObj, logActivity, oneLine, readHeadLines, readTailLines, str } from "./jsonl.js";
+import { FileMemo, isObj, logActivity, oneLine, readHeadLines, readTailLines, str } from "./jsonl.js";
 import type { Adapter, ScanOptions } from "./index.js";
 
 const HEAD_BYTES = 96 * 1024;
@@ -352,11 +352,6 @@ function firstPrompt(file: string): { prompt?: string; cwd?: string; startedAt?:
   return out;
 }
 
-/** A log small enough that its tail already holds the whole file. */
-function sameFile(file: string): boolean {
-  return fs.statSync(file).size <= TAIL_BYTES;
-}
-
 function readMeta(file: string): Record<string, unknown> {
   try {
     const data = JSON.parse(fs.readFileSync(file.replace(/\.jsonl$/, ".meta.json"), "utf8"));
@@ -398,11 +393,13 @@ function listJsonl(dir: string): string[] {
   }
 }
 
-function fresh(file: string, sinceMs: number): boolean {
+/** The file's size and times when it was touched since `sinceMs`. */
+function fresh(file: string, sinceMs: number): fs.Stats | undefined {
   try {
-    return fs.statSync(file).mtimeMs >= sinceMs;
+    const st = fs.statSync(file);
+    return st.mtimeMs >= sinceMs ? st : undefined;
   } catch {
-    return false;
+    return undefined;
   }
 }
 
@@ -418,24 +415,50 @@ export const claudeCode: Adapter = {
     }
     const runs: Run[] = [];
     for (const dir of dirs) {
-      for (const file of listJsonl(dir)) {
-        if (fresh(file, opts.sinceMs)) runs.push(readSession(file, opts.now));
-      }
-      let subdirs: string[] = [];
+      let entries: fs.Dirent[];
       try {
-        subdirs = fs.readdirSync(dir).map((d) => path.join(dir, d, "subagents"));
+        entries = fs.readdirSync(dir, { withFileTypes: true });
       } catch {
-        // not a directory listing we can read
+        continue; // not a directory we can read
       }
-      for (const sub of subdirs) {
-        for (const file of listJsonl(sub)) {
-          if (fresh(file, opts.sinceMs)) runs.push(readSubagent(file, opts.now));
+      for (const e of entries) {
+        const p = path.join(dir, e.name);
+        if (e.name.endsWith(".jsonl")) {
+          const st = fresh(p, opts.sinceMs);
+          if (st) runs.push(readSession(p, st, opts.now));
+        } else if (!e.isFile()) {
+          for (const file of listJsonl(path.join(p, "subagents"))) {
+            const st = fresh(file, opts.sinceMs);
+            if (st) runs.push(readSubagent(file, st, opts.now));
+          }
         }
       }
     }
+    logs.sweep();
     return runs;
   },
 };
+
+interface Log {
+  head: ReturnType<typeof firstPrompt>;
+  tail: Reading;
+  work: ReturnType<typeof scanWork>;
+}
+
+const logs = new FileMemo<Log>();
+
+/** What a log says by itself, whatever the time is. Shared between readings: callers copy what they hand on. */
+function readLog(file: string, st: fs.Stats, kind: "session" | "subagent"): Log {
+  return logs.get(file, st, () => {
+    const tailRecs = readTailLines(file, TAIL_BYTES);
+    return {
+      head: firstPrompt(file),
+      tail: readClaudeTail(tailRecs, kind),
+      // a log small enough is whole in its tail already
+      work: scanWork(st.size <= TAIL_BYTES ? tailRecs : [...readHeadLines(file, HEAD_BYTES), ...tailRecs]),
+    };
+  });
+}
 
 const PERMISSION_MODES: Record<string, string> = { acceptEdits: "accepts edits", plan: "plan mode", bypassPermissions: "bypasses permissions", dontAsk: "never asks", auto: "auto mode" };
 
@@ -445,21 +468,18 @@ function claudeSettings(t: Reading): Pick<Run, "model" | "effort" | "options"> {
   return { model: t.model, effort: t.effort, options: options.length ? options : undefined };
 }
 
-function readSession(file: string, now: number): Run {
+function readSession(file: string, st: fs.Stats, now: number): Run {
   const id = path.basename(file, ".jsonl");
   const base: Run = { id, runtime: "claude-code", kind: "session", title: id.slice(0, 8), state: "unknown", source: file };
   try {
-    const head = firstPrompt(file);
-    const tailRecs = readTailLines(file, TAIL_BYTES);
-    const tail = readClaudeTail(tailRecs, "session");
-    const work = scanWork(sameFile(file) ? tailRecs : [...readHeadLines(file, HEAD_BYTES), ...tailRecs]);
+    const { head, tail, work } = readLog(file, st, "session");
     const run: Run = {
       ...base,
       lastPromptAt: tail.lastPromptAt,
-      asks: tail.asks,
+      asks: tail.asks && { ...tail.asks },
       recap: tail.recap,
-      touched: work.touched.length ? work.touched : undefined,
-      createdPrs: work.createdPrs.length ? work.createdPrs : undefined,
+      touched: work.touched.length ? [...work.touched] : undefined,
+      createdPrs: work.createdPrs.length ? [...work.createdPrs] : undefined,
       title: tail.title || (head.prompt ? oneLine(head.prompt, 60) : base.title),
       name: tail.title || undefined,
       cwd: tail.cwd || head.cwd,
@@ -481,20 +501,17 @@ function readSession(file: string, now: number): Run {
   }
 }
 
-function readSubagent(file: string, now: number): Run {
+function readSubagent(file: string, st: fs.Stats, now: number): Run {
   const id = path.basename(file, ".jsonl").replace(/^agent-/, "");
   const parent = path.basename(path.dirname(path.dirname(file)));
   const base: Run = { id, runtime: "claude-code", kind: "subagent", parent, title: id.slice(0, 8), state: "unknown", source: file };
   try {
     const meta = readMeta(file);
-    const head = firstPrompt(file);
-    const tailRecs = readTailLines(file, TAIL_BYTES);
-    const tail = readClaudeTail(tailRecs, "subagent");
-    const work = scanWork(sameFile(file) ? tailRecs : [...readHeadLines(file, HEAD_BYTES), ...tailRecs]);
+    const { head, tail, work } = readLog(file, st, "subagent");
     const run: Run = {
       ...base,
-      touched: work.touched.length ? work.touched : undefined,
-      createdPrs: work.createdPrs.length ? work.createdPrs : undefined,
+      touched: work.touched.length ? [...work.touched] : undefined,
+      createdPrs: work.createdPrs.length ? [...work.createdPrs] : undefined,
       title: str(meta.description) || (head.prompt ? oneLine(head.prompt, 60) : base.title),
       ...claudeSettings(tail),
       model: tail.model ?? str(meta.model),

@@ -197,16 +197,25 @@ export function withLock<T>(fn: () => T): T {
 
 // ------------------------------------------------------------------ reading
 
-/** What each log held at its last good reading, for a moment when it cannot be opened. */
-const lastRead = new Map<string, PwEvent[]>();
+/**
+ * What each log held at its last good reading: used again while the file is the same, and for a
+ * moment when it cannot be opened. The app reads the log several times at each refresh.
+ */
+const lastRead = new Map<string, { size: number; mtimeMs: number; ino: number; events: PwEvent[] }>();
 
 /** Errors a sync tool causes for a moment while it replaces a file (Windows mostly). */
 const BUSY = new Set(["EPERM", "EBUSY", "EACCES"]);
 
 function readFileEvents(f: EventFile): PwEvent[] {
   let text: string | undefined;
+  let st: fs.Stats | undefined;
+  const key = `${f.device} ${f.file}`;
+  const last = lastRead.get(key);
   for (let attempt = 0; text === undefined; attempt++) {
     try {
+      // looked at before reading: a line added in between shows as a change the next time
+      st = fs.statSync(f.file);
+      if (last && last.size === st.size && last.mtimeMs === st.mtimeMs && last.ino === st.ino) return [...last.events];
       text = fs.readFileSync(f.file, "utf8");
     } catch (err) {
       const code = (err as NodeJS.ErrnoException).code ?? "";
@@ -215,12 +224,12 @@ function readFileEvents(f: EventFile): PwEvent[] {
       // Syncthing and cloud drives write a new copy and rename it over the old one; on Windows the
       // file cannot be opened during the swap. Try again shortly, then go on with the last reading.
       if (attempt < 5) sleepSync(50);
-      else return lastRead.get(f.file) ?? [];
+      else return [...(last?.events ?? [])];
     }
   }
   const events = parseEventLines(text, f.device);
-  lastRead.set(f.file, events);
-  return events;
+  lastRead.set(key, { size: st!.size, mtimeMs: st!.mtimeMs, ino: st!.ino, events });
+  return [...events];
 }
 
 /**

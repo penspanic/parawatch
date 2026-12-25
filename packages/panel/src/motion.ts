@@ -27,6 +27,20 @@ export function still(): boolean {
   return !!window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
 }
 
+const RESTING = "pw-resting";
+/** Fired on the document when the page may move again. */
+export const MOVES = "pw:moves";
+
+/** Hold what moves without end on the page (`true`), while something covers it, and let it go on. */
+export function rest(doc: Document, on: boolean): void {
+  doc.body.classList.toggle(RESTING, on);
+  if (!on) doc.dispatchEvent(new Event(MOVES));
+}
+
+export function resting(): boolean {
+  return document.body.classList.contains(RESTING);
+}
+
 function play(el: Element, frames: Keyframe[], opts: KeyframeAnimationOptions): Animation | undefined {
   if (still() || typeof el.animate !== "function") return undefined;
   try {

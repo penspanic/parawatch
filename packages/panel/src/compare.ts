@@ -31,6 +31,8 @@ export interface CompareOptions {
   moment?: Moment;
   /** the zoom changed, for the level button */
   onZoom?(): void;
+  /** every picture is in and drawn in its place, or known not to load */
+  onShown?(): void;
 }
 
 export interface Compare {
@@ -214,8 +216,25 @@ export function openCompare(stage: HTMLElement, items: CompareItem[], mode: Comp
   const layers: Layer[] = [];
   /** counts rebuilds, so a picture taken away does not report to the clock of the new ones */
   let generation = 0;
+  /** pictures by item, kept so the slider changes to one that is loaded already */
+  const pictures = new Map<CompareItem, Layer>();
+  /** what is still loading; nothing shows until all of it has its place, so names and panes do not jump */
+  const loading = new Set<Layer>();
+  const settled = (layer: Layer) => {
+    if (!loading.delete(layer) || loading.size) return;
+    root.classList.remove("is-loading");
+    opts.onShown?.();
+  };
 
-  const makeLayer = (pane: HTMLElement, item: CompareItem): Layer => {
+  const makeLayer = (pane: HTMLElement | undefined, item: CompareItem): Layer => {
+    const kept = pictures.get(item);
+    if (kept && pane) {
+      kept.holder.className = "pw-cmp-layer";
+      kept.holder.style.removeProperty("clip-path");
+      pane.appendChild(kept.holder);
+      layers.push(kept);
+      return kept;
+    }
     const holder = el("div", "pw-cmp-layer", pane);
     const media = item.video ? el("video", "pw-cmp-media", holder) : el("img", "pw-cmp-media", holder);
     const layer: Layer = { item, holder, media, w: 0, h: 0 };
@@ -230,19 +249,32 @@ export function openCompare(stage: HTMLElement, items: CompareItem[], mode: Comp
         if (gen !== generation) return;
         sized();
         ready();
+        settled(layer);
       });
-      media.addEventListener("error", () => gen === generation && ready());
+      media.addEventListener("error", () => {
+        if (gen !== generation) return;
+        ready();
+        settled(layer);
+      });
     } else {
       media.alt = item.caption ?? basename(item.file);
       media.draggable = false;
+      // painted with the frame it is shown in, not some frames later
+      media.decoding = "sync";
       media.addEventListener("load", () => {
         layer.w = media.naturalWidth;
         layer.h = media.naturalHeight;
-        sized();
+        if (layers.includes(layer)) sized();
+        settled(layer);
       });
+      media.addEventListener("error", () => settled(layer));
+      pictures.set(item, layer);
     }
     media.src = item.src;
-    layers.push(layer);
+    if (pane) {
+      layers.push(layer);
+      loading.add(layer);
+    }
     return layer;
   };
 
@@ -272,6 +304,9 @@ export function openCompare(stage: HTMLElement, items: CompareItem[], mode: Comp
     }
   };
   build();
+  if (loading.size) root.classList.add("is-loading");
+  // the slider's other pictures load meanwhile
+  if (mode === "wipe") for (const x of items) if (!x.video && !pictures.has(x)) makeLayer(undefined, x);
 
   // ---- drawing
   const paneSize = (p: Pane): Size => ({ w: p.el.clientWidth, h: p.el.clientHeight });
@@ -662,10 +697,15 @@ export function openCompare(stage: HTMLElement, items: CompareItem[], mode: Comp
       clock.stop();
       generation++;
       layers.length = 0;
+      loading.clear();
       build();
+      if (!loading.size) {
+        root.classList.remove("is-loading");
+        opts.onShown?.();
+      }
       clock = makeClock(m);
       mark();
-      win.requestAnimationFrame(() => draw());
+      sized();
     };
     mark();
   }

@@ -284,13 +284,30 @@ describe("issue 28: a peer's log a sync tool is replacing", () => {
     openCard({ kind: "decide", project: "api", title: "One?" });
     const file = eventFiles()[0]!.file;
     expect(readEvents().length).toBe(1);
-    busy(100, file);
+    fs.appendFileSync(file, "\n"); // changed, so it has to be read again
+    const read = busy(100, file);
     expect(readEvents().length).toBe(1);
+    expect(read.mock.calls.filter(([p]) => String(p) === file).length).toBeGreaterThan(1);
+  });
+
+  it("is read only when it changed, and what a reader does with the list stays with it", () => {
+    openCard({ kind: "decide", project: "api", title: "One?" });
+    const file = eventFiles()[0]!.file;
+    readEvents();
+    const read = vi.spyOn(fs, "readFileSync");
+    const reads = () => read.mock.calls.filter(([p]) => String(p) === file).length;
+    readEvents().pop();
+    expect(readEvents().length).toBe(1);
+    expect(reads()).toBe(0);
+    openCard({ kind: "decide", project: "api", title: "Two?" });
+    expect(readEvents().length).toBe(2);
+    expect(reads()).toBeGreaterThan(0);
   });
 
   it("other errors still surface", () => {
     openCard({ kind: "decide", project: "api", title: "One?" });
     const file = eventFiles()[0]!.file;
+    fs.appendFileSync(file, "\n");
     const real = fs.readFileSync;
     vi.spyOn(fs, "readFileSync").mockImplementation(((p: fs.PathOrFileDescriptor, o?: unknown) => {
       if (String(p) === file) throw Object.assign(new Error("EIO"), { code: "EIO" });
