@@ -3,6 +3,7 @@
 ## Unreleased
 
 - A wait with nothing to do uses about a tenth of the CPU it did. `parawatch wait` and the `Stop` hook read every event log from the start once a second, 7 to 9% of a core each with a 5 MB log, and more as it grew. They now look at the files' size and time, and read when one changed or every 30 seconds (#124).
+- The shortcut on the Send button is drawn as icons at the size of its text. It was too small to read.
 
 ## 0.4.1 (2026-12-24)
 

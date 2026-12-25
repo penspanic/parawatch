@@ -1080,8 +1080,9 @@
   opacity: 0.5;
 }
 .pw-btn kbd {
-  font: 12px var(--font-monospace);
-  opacity: 0.7;
+  display: inline-flex;
+  gap: 2px;
+  opacity: 0.85;
 }
 .pw-push {
   margin-left: auto;
