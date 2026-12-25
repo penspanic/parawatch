@@ -4,13 +4,13 @@ import { useLayoutEffect, useRef } from "preact/hooks";
 import { projectOf } from "../../../src/core/needs.js";
 import { Age, Bars, Count, Icon, lateBy, SiteIcon } from "./bits";
 import { Detail } from "./detail";
-import { boardLines, doneItems, inProject, isLive, isStopped, type Item, NONE, runningRoots, stretches, type View, VIEWS } from "./model";
+import { type BoardLine, boardLines, doneItems, inProject, isLive, isStopped, type Item, NONE, runningRoots, stretches, type View, VIEWS } from "./model";
 import { still } from "./motion";
 import type { Layout, Panel } from "./panel";
 import { type Lane, Scene } from "./scene";
 import { Timeline } from "./timeline";
 
-const VIEW_WORD: Record<View, string> = { you: "For you", later: "Later", running: "Running", waiting: "Waiting on others", done: "Done today" };
+const VIEW_WORD: Record<View, string> = { you: "For you", todo: "To do", running: "Running", waiting: "Waiting on others", done: "Done today" };
 const VIEW_SHORT: Record<View, string> = { ...VIEW_WORD, waiting: "Waiting", done: "Done" };
 
 export function App({ p }: { p: Panel }): JSX.Element {
@@ -112,7 +112,7 @@ function Nav({ p, short }: { p: Panel; short?: boolean }): JSX.Element {
 
 function Side({ p }: { p: Panel }): JSX.Element {
   const s = p.snapshot!;
-  const { lines, quiet } = boardLines(p.items("you", null), s, p.nameOf);
+  const { lines, quiet } = boardLines(p.items("you", null), p.items("todo", null), s, p.nameOf);
   const open = !!p.folds.get("projects:quiet");
   const row = (name: string, dot: string, n: number) => (
     <button key={name} class={`${p.project === name ? "is-on" : ""}`} aria-pressed={p.project === name} title={p.project === name ? "Show every project" : `Show only ${name}`} onClick={() => p.setProject(name)}>
@@ -276,7 +276,7 @@ function Row({ p, i, view }: { p: Panel; i: Item; view: View }): JSX.Element {
 
 const EMPTY: Record<View, string> = {
   you: "Nothing needs you",
-  later: "Nothing set aside for later",
+  todo: "Nothing to do",
   running: "No session is running",
   waiting: "Nothing waits on others",
   done: "Nothing finished in the last day",
@@ -472,7 +472,8 @@ const FEW = 4;
 function Board({ p }: { p: Panel }): JSX.Element {
   const s = p.snapshot!;
   const you = p.items("you", null);
-  const { lines, quiet } = boardLines(you, s, p.nameOf);
+  const todo = p.items("todo", null).filter((i) => !i.tucked);
+  const { lines, quiet } = boardLines(you, todo, s, p.nameOf);
   const late = lateBy(p);
   return (
     <div class="pw-frame is-board">
@@ -495,6 +496,12 @@ function Board({ p }: { p: Panel }): JSX.Element {
               )}
             </h1>
             <p class="pw-mid">{running(p)}</p>
+            {todo.length ? (
+              <button class="pw-todos" title="Show what only you can do and nothing waits on" onClick={() => p.openTodos()}>
+                <Icon p={p} name="list-checks" />
+                {`${todo.length} to do`}
+              </button>
+            ) : null}
           </div>
           {p.size === "narrow" ? null : <Lanes p={p} slim />}
         </header>
@@ -521,11 +528,8 @@ function Board({ p }: { p: Panel }): JSX.Element {
                 return (
                   <div key={c} class={`pw-cell is-${c}`} data-col={c}>
                     {list.map((i) => <Tile key={i.key} p={p} i={i} col={c} late={late} />)}
-                    {l[c].length > FEW && c !== "you" && c !== "running" ? (
-                      <button class="pw-more" onClick={() => p.toggleFold(name, !all)}>
-                        {all ? "Show fewer" : `${l[c].length - FEW} more`}
-                      </button>
-                    ) : null}
+                    {l[c].length > FEW && c !== "you" && c !== "running" ? <More p={p} name={name} n={l[c].length} /> : null}
+                    {c === "you" ? <Todos p={p} l={l} late={late} /> : null}
                   </div>
                 );
               })}
@@ -543,13 +547,36 @@ function Board({ p }: { p: Panel }): JSX.Element {
   );
 }
 
-function Tile({ p, i, col, late }: { p: Panel; i: Item; col: (typeof COLUMNS)[number]; late: number }): JSX.Element {
+/** Unfolds a cell that shows only its first few. */
+function More({ p, name, n }: { p: Panel; name: string; n: number }): JSX.Element {
+  const all = !!p.folds.get(name);
+  return (
+    <button class="pw-more" onClick={() => p.toggleFold(name, !all)}>
+      {all ? "Show fewer" : `${n - FEW} more`}
+    </button>
+  );
+}
+
+/** A project's to-dos, under what needs the human now and quieter than it. */
+function Todos({ p, l, late }: { p: Panel; l: BoardLine; late: number }): JSX.Element {
+  const name = `board:${l.project}:todo`;
+  return (
+    <>
+      {(p.folds.get(name) ? l.todo : l.todo.slice(0, FEW)).map((i) => (
+        <Tile key={i.key} p={p} i={i} col="todo" late={late} />
+      ))}
+      {l.todo.length > FEW ? <More p={p} name={name} n={l.todo.length} /> : null}
+    </>
+  );
+}
+
+function Tile({ p, i, col, late }: { p: Panel; i: Item; col: (typeof COLUMNS)[number] | "todo"; late: number }): JSX.Element {
   return (
     <button class={`pw-tile in-${col} is-${i.tone}${i.unseen ? " is-unseen" : ""}`} data-key={i.key} data-flip={`board-${col}|${i.key}`} data-morph={p.sel === i.key ? undefined : i.key} data-unseen={i.unseen ? i.pr!.key : undefined} onClick={() => p.select(i.key)}>
       <span class="pw-tile-title">{i.title}</span>
       {col === "done" ? null : (
         <span class="pw-tile-foot">
-          {col === "you" ? <b class="pw-do">{i.verb}</b> : <span class={`pw-dot is-${i.tone}`} />}
+          {col === "you" ? <b class="pw-do">{i.verb}</b> : col === "todo" ? <b>{i.group ? "Assigned" : "To do"}</b> : <span class={`pw-dot is-${i.tone}`} />}
           <span class="pw-one">{[i.num, i.sub].filter(Boolean).join(" ")}</span>
           {col === "running" ? <Bars r={i.run!} late={late} /> : <Age at={i.at} />}
         </span>

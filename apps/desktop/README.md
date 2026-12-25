@@ -4,7 +4,7 @@ The [parawatch](../../README.md) panel in its own window. It is used daily on ma
 
 - **Two layouts**, switched at the top left or with ⌘1 and ⌘2 (Ctrl on Windows). *Inbox* has the lists on the left, the thing you picked in the middle and the running sessions on the right. *Board* has a line per project: what needs you, what runs, what waits on others, what got done today; a tile opens over it. A narrow window shows one thing at a time.
 - **For you**: everything that needs you in one list, with a word for what to do: open cards, pull requests to merge or review, deploys to approve, sessions that asked in their chat or wait on a permission prompt. Pick an option, write a note, or press the one button (Done, Looks good); paste or drop a screenshot to attach it. Your answer wakes the agent waiting on that card, and the next thing opens.
-- **Later**: cards that only you can do but nothing waits on, and issues assigned to you. They do not count toward the badge and never notify.
+- **To do**: cards that only you can do but nothing waits on, and issues assigned to you. The board has them in each project's line, under what needs you, with their number at the top. They do not count toward the badge and never notify.
 - **Keyboard**: ↑ and ↓ (or j and k) move in the list, a number picks an option, Enter sends it, r writes a note, Esc goes back.
 - **Who asked**: click the name above a card to open that agent's session in the Claude desktop app, with a line about the card on your clipboard to paste there.
 - **Running**: every observed session, subagent and `codex exec` job, grouped by project, with the minutes it was active on a timeline that ends now. The arrow on a session, or a double click, opens it.

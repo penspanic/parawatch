@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- To-dos are in sight again. The board shows them in each project's line, under what needs you, with their number at the top; since 0.4.0 it left them out. In the inbox their list is called "To do", not "Later".
+
 ## 0.4.2 (2026-12-25)
 
 - A wait with nothing to do uses about a tenth of the CPU it did. `parawatch wait` and the `Stop` hook read every event log from the start once a second, 7 to 9% of a core each with a 5 MB log, and more as it grew. They now look at the files' size and time, and read when one changed or every 30 seconds (#124).

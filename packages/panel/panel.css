@@ -1631,6 +1631,18 @@
   font-weight: 700;
   letter-spacing: -0.02em;
 }
+.pw-panel .pw-todos {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin: 6px 0 0 -8px;
+  padding: 3px 9px 3px 8px;
+  border-radius: 7px;
+  font-weight: 600;
+}
+.pw-panel .pw-todos:hover {
+  background: var(--pw-hover);
+}
 .pw-sum .pw-lanes {
   max-width: 900px;
   width: 100%;
@@ -1735,6 +1747,11 @@
 .pw-tile-foot > :last-child {
   flex: none;
   margin-left: auto;
+}
+.pw-tile.in-todo .pw-tile-foot b {
+  flex: none;
+  font-weight: 600;
+  color: var(--mid);
 }
 .pw-tile.is-bad .pw-tile-foot {
   color: var(--bad);

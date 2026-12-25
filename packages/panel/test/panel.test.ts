@@ -115,7 +115,7 @@ describe("the inbox", () => {
     expect(count("you")).toBe("0");
   });
 
-  it("lists what needs the human, a block first, and keeps to-dos for later", () => {
+  it("lists what needs the human, a block first, and keeps to-dos in their own list", () => {
     mount(
       snapshot({
         cards: [
@@ -127,12 +127,12 @@ describe("the inbox", () => {
       }),
     );
     expect(count("you")).toBe("3");
-    expect(count("later")).toBe("1");
+    expect(count("todo")).toBe("1");
     expect(texts(".pw-list .pw-item-title")).toEqual(["Sign in to the store", "Pick a name?", "Try the build"]);
     expect(texts(".pw-list .pw-item-top b")).toEqual(["Do", "Answer", "Try"]);
     // the first one is open already
     expect(detail().textContent).toContain("Sign in to the store");
-    open("later");
+    open("todo");
     expect(texts(".pw-list .pw-item-title")).toEqual(["Renew the domain"]);
   });
 
@@ -415,7 +415,7 @@ describe("the inbox", () => {
   it("a group the human opened stays open across redraws", () => {
     const s = snapshot({ issues: [issue({ number: 1, title: "Aside", aside: true }), issue({ number: 2, title: "Here" })] });
     const p = mount(s);
-    open("later");
+    open("todo");
     const tucked = () => $<HTMLButtonElement>('[data-sec="Set aside"] > .pw-group-head')!;
     expect(row("issue:github.com/kim/game#1")).toBeNull();
     tucked().click();
@@ -457,6 +457,36 @@ describe("the two layouts", () => {
     expect(col("you")).toEqual(["Ship?"]);
     expect(col("running").sort()).toEqual(["App Director", "Settings screen"]);
     expect(col("waiting")).toEqual(["In review"]);
+  });
+
+  it("the board shows to-dos under what needs the human, counted apart, and its number opens their list", () => {
+    window.localStorage.setItem("parawatch:layout", "board");
+    const s = busy();
+    mount({
+      ...s,
+      cards: [...s.cards, card({ id: "c2", title: "Renew the domain", kind: "todo" }), card({ id: "c3", title: "Call the office", kind: "todo", project: "shop" })],
+      issues: [issue({ number: 5, title: "Fix it", project: "app" }), issue({ number: 6, title: "Not now", project: "app", aside: true })],
+    });
+    expect($("h1")?.textContent).toBe("1 thing needs you");
+    const col = (project: string) => texts(`[data-project="${project}"] [data-col="you"] .pw-tile-title`);
+    expect(col("app")).toEqual(["Ship?", "Renew the domain", "Fix it"]);
+    // a project with nothing but a to-do has a line of its own
+    expect(col("shop")).toEqual(["Call the office"]);
+    expect(texts(".pw-tile.in-todo b")).toEqual(["To do", "Assigned", "To do"]);
+    $('[data-key="card:c3"]')!.click();
+    expect(detail().textContent).toContain("Call the office");
+    key("Escape");
+    expect($(".pw-todos")?.textContent).toBe("3 to do");
+    $(".pw-todos")!.click();
+    expect($(".pw-frame")!.classList.contains("is-inbox")).toBe(true);
+    expect(texts(".pw-list .pw-item-title")).toEqual(["Renew the domain", "Call the office", "Fix it"]);
+  });
+
+  it("a project with nothing but to-dos opens on them", () => {
+    window.localStorage.setItem("parawatch:layout", "board");
+    mount(snapshot({ cards: [card({ id: "c3", title: "Call the office", kind: "todo", project: "shop" })] }));
+    $('[data-project="shop"] .pw-boardname')!.click();
+    expect(texts(".pw-list .pw-item-title")).toEqual(["Call the office"]);
   });
 
   it("a tile opens over the board, answers there, and Esc puts it back", async () => {
@@ -596,8 +626,8 @@ describe("GitHub, for the human", () => {
         ],
       }),
     );
-    expect(count("later")).toBe("2");
-    open("later");
+    expect(count("todo")).toBe("2");
+    open("todo");
     // the newer word from someone else shows over who assigned it
     expect(texts(".pw-list .pw-item-sub")).toEqual(["kim wrote", "from kim"]);
     pick("issue:github.com/kim/game#22");
@@ -613,7 +643,7 @@ describe("GitHub, for the human", () => {
 
   it("a host that cannot set issues aside shows them without the button", () => {
     mount(snapshot({ issues: [issue({ number: 5, title: "Fix it" })] }));
-    open("later");
+    open("todo");
     pick("issue:github.com/kim/game#5");
     expect(button("Set aside", detail())).toBeUndefined();
   });
