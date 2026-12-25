@@ -1162,11 +1162,73 @@
   display: grid;
   gap: 8px;
 }
+/* under a card: two in a row where they fit, rows as tall as their words, and a scroll past 42% */
 .pw-foot .pw-options {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr));
+  grid-auto-rows: max-content;
   max-height: 42vh;
   overflow-y: auto;
-  margin: -4px;
-  padding: 4px;
+  overscroll-behavior: contain;
+  padding: 6px;
+}
+.pw-choices-clip {
+  display: grid;
+  grid-template-rows: 1fr;
+  /* room for the ring around a choice */
+  margin: -6px;
+}
+.pw-choices-clip > div {
+  min-height: 0;
+  overflow: hidden;
+}
+.is-folded > .pw-choices-clip {
+  grid-template-rows: 0fr;
+  margin-block: 0;
+  visibility: hidden;
+}
+.is-moved > .pw-choices-clip {
+  transition: grid-template-rows 280ms var(--out), margin 280ms var(--out), visibility 280ms;
+}
+.pw-panel .pw-choices-fold {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-height: 32px;
+  margin-bottom: 4px;
+  padding: 0 6px 0 2px;
+  border-radius: 9px;
+  text-align: left;
+}
+.pw-choices-fold b {
+  flex: none;
+  font-weight: 600;
+}
+.pw-choices-fold span:not(.pw-icon) {
+  min-width: 0;
+  font-size: 13.5px;
+  color: var(--mid);
+}
+.pw-choices-fold .pw-icon {
+  margin-left: auto;
+  color: var(--mid);
+  transition: transform 280ms var(--out);
+}
+.pw-choices-fold:hover .pw-icon {
+  color: var(--ink);
+}
+.pw-panel .is-folded > .pw-choices-fold {
+  min-height: 44px;
+  margin-bottom: 0;
+  padding: 0 14px;
+  background: var(--list);
+  box-shadow: 0 0 0 1px var(--line);
+}
+.is-folded > .pw-choices-fold:hover {
+  box-shadow: 0 0 0 1.5px var(--act);
+}
+.is-folded > .pw-choices-fold .pw-icon {
+  transform: rotate(180deg);
 }
 /* a press spreads blue from under the pointer, and the card goes */
 .pw-panel .pw-option {
@@ -1177,9 +1239,11 @@
   display: grid;
   grid-template-columns: 24px 1fr auto;
   align-items: start;
+  align-content: start;
   gap: 0 8px;
   width: 100%;
   padding: 10px 14px;
+  scroll-margin: 8px;
   border-radius: 10px;
   background: var(--list);
   box-shadow: 0 0 0 1px var(--line);
@@ -1219,6 +1283,8 @@
   animation: pw-draw 260ms ease-out both;
 }
 .pw-option-n {
+  /* the check that takes the number's place does not make the row taller */
+  height: 1lh;
   font-weight: 700;
   color: var(--act-text);
   font-variant-numeric: tabular-nums;
@@ -1226,18 +1292,23 @@
 .pw-option-n .pw-icon {
   padding-top: 3px;
 }
+/* the name shares its line with the mark; what comes with it has the whole width under both */
+.pw-option-text {
+  display: contents;
+}
 .pw-option-text b {
-  display: block;
+  grid-area: 1 / 2;
   font-weight: 600;
   overflow-wrap: anywhere;
 }
 .pw-option-text span {
-  display: block;
+  grid-area: 2 / 2 / auto / -1;
   font-size: 13.5px;
   color: var(--mid);
   overflow-wrap: anywhere;
 }
 .pw-option-rec {
+  grid-area: 1 / 3;
   font-size: 12.5px;
   line-height: 21px;
   font-weight: 600;
@@ -1299,8 +1370,7 @@
   box-shadow: 0 0 0 2px var(--act), 0 0 0 6px color-mix(in srgb, var(--act) 22%, transparent);
 }
 .pw-picture .pw-option-rec {
-  grid-column: 2 / -1;
-  order: 3;
+  grid-area: 3 / 2 / auto / -1;
 }
 
 /* ------------------------------------------------------------------ at rest: the lanes and the timeline */
@@ -1893,6 +1963,26 @@
   padding-left: 20px;
   padding-right: 20px;
 }
+/* on a phone the title goes up with the text, and the answer stays under the thumb */
+.is-narrow .pw-detail:has(> .pw-card) {
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.is-narrow .pw-card > .pw-body {
+  flex: 1 0 auto;
+  overflow: visible;
+}
+.is-narrow .pw-detail:has(> .pw-card) > .pw-backbar {
+  position: sticky;
+  z-index: 3;
+  top: 0;
+  background: var(--face);
+}
+.is-narrow .pw-card > .pw-foot {
+  position: sticky;
+  z-index: 2;
+  bottom: 0;
+}
 .is-narrow .pw-head2 {
   padding-top: 8px;
 }
@@ -1907,6 +1997,13 @@
 }
 .is-narrow .pw-line .pw-note {
   flex: 1 0 100%;
+}
+/* nothing to send yet: one line */
+.is-narrow .is-blank .pw-line .pw-note {
+  flex: 1;
+}
+.is-narrow .is-blank .pw-line .pw-send {
+  display: none;
 }
 .is-narrow .pw-line .pw-btn.is-primary:not(.is-mark),
 .is-narrow .pw-line .pw-send {
