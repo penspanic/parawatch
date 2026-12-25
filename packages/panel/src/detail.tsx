@@ -450,6 +450,85 @@ function Choice({ p, c, n, light }: { p: Panel; c: Card; n: number; light?: (n: 
   );
 }
 
+/** The answer bar may take this much of a card's height before its choices fold. */
+const FOOT_SHARE = 0.45;
+/** Choices shorter than this part of a card's height need no button to fold them. */
+const SMALL_SHARE = 0.2;
+
+/**
+ * The choices under a card. They fold to one line when what the card says would be left too
+ * little room beside them, and the human can fold or open them. They stay in the page while
+ * folded, so their height is known and a number key finds them.
+ */
+function Choices({ p, c, light }: { p: Panel; c: Card; light: (n: number | undefined) => void }): JSX.Element {
+  const name = `choices:${c.id}`;
+  const box = useRef<HTMLDivElement>(null);
+  const [room, setRoom] = useState({ tight: false, small: true });
+  const [moved, setMoved] = useState(false);
+  const picked = p.folds.get(name);
+  const folded = p.armed === undefined && !(picked ?? !room.tight);
+  const options = c.options!;
+  const media = !!c.attach?.some(isMedia);
+  useLayoutEffect(() => {
+    const detail = box.current!.closest<HTMLElement>(".pw-detail")!;
+    const measure = () => {
+      const next = choiceRoom(detail, box.current!, media);
+      setRoom((was) => (was.tight === next.tight && was.small === next.small ? was : next));
+    };
+    measure();
+    const seen = new ResizeObserver(measure);
+    seen.observe(detail);
+    return () => seen.disconnect();
+  }, [c.id, c.body, options.length, media, p.layout, p.size]);
+  useLayoutEffect(() => {
+    if (p.armed === undefined) return;
+    setMoved(true);
+    box.current!.querySelector(`[data-choice="${p.armed}"]`)?.scrollIntoView?.({ block: "nearest" });
+  }, [p.armed]);
+  return (
+    <div ref={box} class={`pw-choices${folded ? " is-folded" : ""}${moved ? " is-moved" : ""}`}>
+      {folded || picked !== undefined || !room.small ? (
+        <button
+          class="pw-choices-fold"
+          aria-expanded={!folded}
+          onClick={() => {
+            setMoved(true);
+            p.toggleFold(name, folded);
+          }}
+        >
+          <b>{`${options.length} choices`}</b>
+          {folded && c.recommend ? <span class="pw-one">{`Recommended: ${c.recommend} ${splitOption(options[c.recommend - 1] ?? "")[0]}`}</span> : null}
+          <Icon p={p} name="chevron-down" />
+        </button>
+      ) : null}
+      <div class="pw-choices-clip" inert={folded}>
+        <div>
+          <div class="pw-options">
+            {options.map((_, i) => (
+              <Choice key={i} p={p} c={c} n={i + 1} light={light} />
+            ))}
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/** Whether open choices leave the rest of the card too little room, and whether they are short anyway. */
+function choiceRoom(detail: HTMLElement, box: HTMLElement, media: boolean): { tight: boolean; small: boolean } {
+  const list = box.querySelector<HTMLElement>(".pw-options")!;
+  const foot = box.closest<HTMLElement>(".pw-foot")!;
+  // a sheet over the board is as tall as what is in it, up to the room it opens in
+  const over = detail.closest<HTMLElement>(".pw-over");
+  const pad = over ? getComputedStyle(over) : undefined;
+  const tall = over ? over.clientHeight - parseFloat(pad!.paddingTop) - parseFloat(pad!.paddingBottom) : detail.clientHeight;
+  if (!tall) return { tight: false, small: true };
+  const open = foot.offsetHeight - box.querySelector<HTMLElement>(".pw-choices-clip")!.offsetHeight + list.offsetHeight;
+  const above = [...detail.querySelectorAll<HTMLElement>(".pw-backbar, .pw-head2, .pw-body > .pw-wrap")].reduce((n, e) => n + e.offsetHeight, 0);
+  // pictures load later, so a card with some counts as one that needs its room
+  return { tight: open > tall * FOOT_SHARE && (media || above + open > tall), small: list.offsetHeight < tall * SMALL_SHARE };
+}
+
 const PLACEHOLDER: Record<Card["kind"], string> = { decide: "Write an answer", try: "What did you see?", block: "Add a note", todo: "Add a note" };
 const PRIMARY: Partial<Record<Card["kind"], string>> = { try: "Looks good", block: "Done", todo: "Done" };
 
@@ -525,14 +604,8 @@ function ReplyBar({ p, c, choices, light }: { p: Panel; c: Card; choices: boolea
   }, [c.id]);
   return (
     <Foot>
-      <div ref={bar} class={`pw-reply${drop ? " is-drop" : ""}`}>
-        {choices && c.options?.length ? (
-          <div class="pw-options">
-            {c.options.map((_, i) => (
-              <Choice key={i} p={p} c={c} n={i + 1} light={light} />
-            ))}
-          </div>
-        ) : null}
+      <div ref={bar} class={`pw-reply${drop ? " is-drop" : ""}${armed || written || primary ? "" : " is-blank"}`}>
+        {choices && c.options?.length ? <Choices key={c.id} p={p} c={c} light={light} /> : null}
         {d.attach.length ? (
           <div class="pw-chips">
             {d.attach.map((f) => (

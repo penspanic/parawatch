@@ -174,6 +174,53 @@ describe("the inbox", () => {
     await vi.waitFor(() => expect(backend.answer).toHaveBeenCalledWith("c2", { choice: 2 }));
   });
 
+  /** Give the parts of a card heights, as a page would: happy-dom lays nothing out. */
+  function heights(of: Record<string, number>): () => void {
+    const spies = (["offsetHeight", "clientHeight"] as const).map((k) =>
+      vi.spyOn(HTMLElement.prototype, k, "get").mockImplementation(function (this: HTMLElement) {
+        return Object.entries(of).find(([sel]) => this.matches(sel))?.[1] ?? 0;
+      }),
+    );
+    return () => spies.forEach((x) => x.mockRestore());
+  }
+  const many = card({ id: "c1", title: "Which cut?", body: "Six of them", options: ["Dots: from the captain", "Panels", "Ribbons", "Burst", "Brush", "Triangles"], recommend: 1 });
+
+  it("many choices fold to a line when they would crowd out the text, and open again", async () => {
+    const undo = heights({ ".pw-detail": 700, ".pw-foot": 430, ".pw-choices-clip": 320, ".pw-foot .pw-options": 320, ".pw-head2": 90, ".pw-body > .pw-wrap": 500 });
+    try {
+      mount(snapshot({ cards: [many] }));
+      const box = () => $(".pw-choices")!;
+      const fold = () => $<HTMLButtonElement>(".pw-choices-fold")!;
+      await vi.waitFor(() => expect(box().classList.contains("is-folded")).toBe(true));
+      expect(fold().textContent).toContain("6 choices");
+      expect(fold().textContent).toContain("Recommended: 1 Dots");
+      expect(fold().getAttribute("aria-expanded")).toBe("false");
+      fold().click();
+      expect(box().classList.contains("is-folded")).toBe(false);
+      fold().click();
+      expect(box().classList.contains("is-folded")).toBe(true);
+      // a number key opens them to show what it picked
+      key("5");
+      expect(box().classList.contains("is-folded")).toBe(false);
+      expect($(".pw-option.is-armed b")?.textContent).toBe("Brush");
+      key("Escape");
+      expect(box().classList.contains("is-folded")).toBe(true);
+    } finally {
+      undo();
+    }
+  });
+
+  it("choices stay open when all of the card fits beside them", async () => {
+    const undo = heights({ ".pw-detail": 700, ".pw-foot": 430, ".pw-choices-clip": 320, ".pw-foot .pw-options": 320, ".pw-head2": 60, ".pw-body > .pw-wrap": 40 });
+    try {
+      mount(snapshot({ cards: [many] }));
+      await vi.waitFor(() => expect($(".pw-choices-fold")?.getAttribute("aria-expanded")).toBe("true"));
+      expect($(".pw-choices")!.classList.contains("is-folded")).toBe(false);
+    } finally {
+      undo();
+    }
+  });
+
   it("the one button answers with its own words when nothing is written, and with the note when something is", async () => {
     const p = mount(snapshot({ cards: [card({ id: "c1", title: "Try it", kind: "try" })] }));
     const send = () => $<HTMLButtonElement>(".pw-send")!;
