@@ -342,6 +342,20 @@ export function readCursor(name: string): Position {
   }
 }
 
+/**
+ * What the logs and a reader's cursor look like from outside, without opening them. It differs
+ * after every event written here or brought in by a sync tool, and after the cursor moved, also
+ * when it was put back.
+ */
+export function readerStamp(name: string): string {
+  return [...eventFiles().map((f) => f.file), cursorPath(name)]
+    .map((file) => {
+      const s = fs.statSync(file, { throwIfNoEntry: false });
+      return s ? `${s.ino}:${s.size}:${s.mtimeMs}` : "none";
+    })
+    .join(" ");
+}
+
 export function writeCursor(name: string, pos: Position): void {
   const file = cursorPath(name);
   ensureDir(path.dirname(file));

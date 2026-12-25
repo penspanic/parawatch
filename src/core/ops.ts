@@ -2,7 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { UserError } from "./errors.js";
 import { buildMedia, parseAttach, type AttachSpec, type MediaFlags } from "./media.js";
-import { advance, appendEvent, appendLocked, attachmentsDir, deviceName, eventsDir, homeDir, isAfter, readCursor, readEvents, sharedDir, withLock, writeCursor, type Position } from "./store.js";
+import { advance, appendEvent, appendLocked, attachmentsDir, deviceName, eventsDir, homeDir, isAfter, readCursor, readerStamp, readEvents, sharedDir, withLock, writeCursor, type Position } from "./store.js";
 import { archivedSessions } from "./desktop.js";
 import { findId, fold, nextId, sessionTitle, type State } from "./state.js";
 import { collectRuns } from "./runs.js";
@@ -1013,8 +1013,15 @@ export function readInbox(consumer: string, filter: InboxFilter, move: boolean):
 }
 
 /**
+ * How often a wait reads the logs when nothing in them changed. What is for a reader also depends
+ * on which sessions have ended, and archiving one in the Claude desktop app leaves no event.
+ */
+const REREAD_MS = 30_000;
+
+/**
  * Block until the consumer has something in its inbox, or the timeout passes.
- * Returns the items (cursor advanced) or [] on timeout.
+ * Returns the items (cursor advanced) or [] on timeout. Each poll looks at the files' size and
+ * time only: many waits run at once for hours, and reading the logs costs more the longer they get.
  */
 export async function waitInbox(
   consumer: string,
@@ -1037,11 +1044,17 @@ export async function waitInbox(
   } catch {
     watcher = undefined; // polling alone still works
   }
+  let read: { stamp: string; at: number } | undefined;
   try {
     for (;;) {
       let items: InboxItem[] = [];
       try {
-        items = readInbox(consumer, filter, true);
+        // taken before reading, so an event written meanwhile makes the next poll read again
+        const stamp = readerStamp(consumer);
+        if (read?.stamp !== stamp || performance.now() - read.at >= REREAD_MS) {
+          items = readInbox(consumer, filter, true);
+          read = { stamp, at: performance.now() };
+        }
       } catch (err) {
         // a file busy for a moment is read again on the next poll; a wait must not end without an answer
         if (!["EPERM", "EBUSY", "EACCES"].includes((err as NodeJS.ErrnoException).code ?? "")) throw err;
