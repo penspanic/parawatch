@@ -213,6 +213,12 @@ function safeRel(rel: string): boolean {
   return !!rel && !rel.startsWith("/") && !/^[a-zA-Z]:/.test(rel) && !rel.split("/").some((p) => p === ".." || p === "" || p === ".") && !rel.includes("\\");
 }
 
+type Listing = Map<string, { size: number; mtime: number }>;
+
+const ATTACHMENTS = "attachments";
+const LIST_EVERY_MS = 30_000;
+const SAVE_EVERY_MS = 30_000;
+
 const hashOf = (b: Buffer) => crypto.createHash("sha256").update(b).digest("hex");
 
 type Rename = (from: string, to: string) => void;
@@ -312,6 +318,16 @@ export class RelayMirror {
   private stopped = false;
   private abort?: AbortController;
   private pushing = false;
+  /** the server's number for each file as this machine last sent it, by its name there */
+  private sent = new Map<string, number>();
+  /** `run()` is keeping the folder in step */
+  private running = false;
+  private savedAt = 0;
+  private unsaved = false;
+  /** the attachments as last listed, and whether something in there changed since */
+  private attachments?: { at: number; files: Listing };
+  private attachmentsChanged = false;
+  private watcher?: fs.FSWatcher;
 
   constructor(private o: MirrorOptions) {
     this.keys = keysOf(o.config.key);
@@ -320,7 +336,19 @@ export class RelayMirror {
     for (const rel of Object.keys(this.state.files)) this.names.set(sealedName(this.keys, rel), rel);
   }
 
+  /**
+   * Save now and then while the mirror runs. The record holds every file and is flushed to disk, so
+   * writing it at each beat of another machine wrote gigabytes a day. A record that is behind does
+   * no harm: what it misses is asked for, or sent, again.
+   */
+  private saveSoon(): void {
+    if (!this.running || Date.now() - this.savedAt >= SAVE_EVERY_MS) this.save();
+    else this.unsaved = true;
+  }
+
   private save(): void {
+    this.savedAt = Date.now();
+    this.unsaved = false;
     try {
       const file = this.o.stateFile ?? mirrorStatePath();
       fs.mkdirSync(path.dirname(file), { recursive: true });
@@ -334,33 +362,66 @@ export class RelayMirror {
     this.o.log?.(line);
   }
 
-  /** Every file in the folder, as relative paths with forward slashes. */
-  private scan(): Map<string, { size: number; mtime: number }> {
-    const out = new Map<string, { size: number; mtime: number }>();
-    const walk = (dir: string, rel: string) => {
-      let entries: fs.Dirent[] = [];
-      try {
-        entries = fs.readdirSync(dir, { withFileTypes: true });
-      } catch {
-        return;
-      }
-      for (const e of entries) {
-        const r = rel ? `${rel}/${e.name}` : e.name;
-        if (ignored(r)) continue;
-        const p = path.join(dir, e.name);
-        if (e.isDirectory()) walk(p, r);
-        else if (e.isFile()) {
-          try {
-            const st = fs.statSync(p);
-            out.set(r, { size: st.size, mtime: st.mtimeMs });
-          } catch {
-            // gone meanwhile
-          }
+  /**
+   * Every file in the folder, as relative paths with forward slashes. The attachments only pile up
+   * (thousands of them, against a few dozen other files), so while the mirror runs they are listed
+   * again when something in there changes, and every half minute in case a change went unnoticed.
+   */
+  private scan(): Listing {
+    const out: Listing = new Map();
+    this.walk("", out, (rel) => rel === ATTACHMENTS);
+    const had = this.attachments;
+    // nothing else there: the folder may be unmounted, so what was listed before says nothing
+    if (had && this.watcher && out.size && !this.attachmentsChanged && Date.now() - had.at < LIST_EVERY_MS) {
+      for (const [rel, st] of had.files) out.set(rel, st);
+      return out;
+    }
+    if (this.running) this.watchAttachments();
+    this.attachmentsChanged = false;
+    const files: Listing = new Map();
+    this.walk(ATTACHMENTS, files);
+    this.attachments = { at: Date.now(), files };
+    for (const [rel, st] of files) out.set(rel, st);
+    return out;
+  }
+
+  private walk(rel: string, out: Listing, skip?: (rel: string) => boolean): void {
+    let entries: fs.Dirent[] = [];
+    try {
+      entries = fs.readdirSync(path.join(this.o.dir, ...rel.split("/")), { withFileTypes: true });
+    } catch {
+      return;
+    }
+    for (const e of entries) {
+      const r = rel ? `${rel}/${e.name}` : e.name;
+      if (ignored(r) || skip?.(r)) continue;
+      if (e.isDirectory()) this.walk(r, out);
+      else if (e.isFile()) {
+        try {
+          const st = fs.statSync(path.join(this.o.dir, ...r.split("/")));
+          out.set(r, { size: st.size, mtime: st.mtimeMs });
+        } catch {
+          // gone meanwhile
         }
       }
-    };
-    walk(this.o.dir, "");
-    return out;
+    }
+  }
+
+  /** Without a watcher (no folder yet, or a system that cannot watch a tree) every look lists them. */
+  private watchAttachments(): void {
+    if (this.watcher) return;
+    try {
+      const w = fs.watch(path.join(this.o.dir, ATTACHMENTS), { recursive: true, persistent: false }, () => {
+        this.attachmentsChanged = true;
+      });
+      w.on("error", () => {
+        w.close();
+        if (this.watcher === w) this.watcher = undefined;
+      });
+      this.watcher = w;
+    } catch {
+      // tried again at the next look
+    }
   }
 
   /** Bring down what changed on the server since the last look; `wait` holds until something does. */
@@ -393,6 +454,8 @@ export class RelayMirror {
         }
         continue;
       }
+      // its own upload coming back
+      if (this.sent.get(ch.name) === ch.seq) continue;
       if ((ch.size ?? 0) > MIRROR_MAX_FILE + 1024) continue;
       let rel: string;
       let data: Buffer;
@@ -452,8 +515,10 @@ export class RelayMirror {
     this.state.lastOk = new Date().toISOString();
     const error = failed.length ? `could not write ${failed.length} file(s) from the relay, tried again on the next look: ${failed[0]}` : undefined;
     if (error && error !== this.state.error) this.log(`relay: ${error}`);
+    const same = error === this.state.error;
     this.state.error = error;
-    this.save();
+    if (same) this.saveSoon();
+    else this.save();
     return n;
   }
 
@@ -464,6 +529,8 @@ export class RelayMirror {
     try {
       if (!fs.existsSync(this.o.dir)) throw new Error(`the shared folder ${this.o.dir} is not there`);
       const seen = this.scan();
+      // a pull may bring in more files while this uploads; they are not in `seen`, and not gone
+      const before = Object.keys(this.state.files);
       let n = 0;
       let pending = 0;
       const skipped: string[] = [];
@@ -492,14 +559,14 @@ export class RelayMirror {
         }
         pending++;
         const name = sealedName(this.keys, rel);
-        await this.client.put(name, seal(this.keys, rel, data));
+        this.sent.set(name, await this.client.put(name, seal(this.keys, rel, data)));
         this.state.files[rel] = { hash, size: st.size, mtime: st.mtime };
         this.names.set(name, rel);
         pending--;
         n++;
       }
       // a folder that reads as empty while files were here is more likely unmounted than emptied
-      const vanished = Object.keys(this.state.files).filter((rel) => !seen.has(rel) && !ignored(rel));
+      const vanished = before.filter((rel) => !seen.has(rel) && !ignored(rel) && this.state.files[rel] && !fs.existsSync(path.join(this.o.dir, ...rel.split("/"))));
       if (vanished.length && !seen.size) throw new Error(`the shared folder ${this.o.dir} reads as empty; nothing was deleted on the relay`);
       for (const rel of vanished) {
         const name = sealedName(this.keys, rel);
@@ -510,7 +577,7 @@ export class RelayMirror {
       }
       this.state.pending = pending;
       this.state.skipped = skipped.length ? skipped.slice(0, 20) : undefined;
-      if (n) this.save();
+      if (n) this.saveSoon();
       return n;
     } finally {
       this.pushing = false;
@@ -526,6 +593,7 @@ export class RelayMirror {
 
   /** Keep the folder in step until stopped: a held request for changes there, a look here every second. */
   async run(): Promise<void> {
+    this.running = true;
     let backoff = 1000;
     const pushLoop = async () => {
       while (!this.stopped) {
@@ -558,13 +626,17 @@ export class RelayMirror {
 
   private fail(err: unknown): void {
     const msg = (err as Error).message ?? String(err);
-    if (this.state.error !== msg) this.log(`relay: ${msg}`);
+    if (this.state.error === msg) return; // still failing the same way
+    this.log(`relay: ${msg}`);
     this.state.error = msg;
     this.save();
   }
 
   stop(): void {
     this.stopped = true;
+    this.watcher?.close();
+    this.watcher = undefined;
+    if (this.unsaved) this.save();
     this.abort?.abort();
   }
 }

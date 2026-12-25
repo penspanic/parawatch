@@ -1,40 +1,18 @@
-import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { scanAll } from "../adapters/index.js";
 import { ACTIVITY_MINUTES, activeMinutes } from "../adapters/jsonl.js";
 import { archivedSessions, withRemote } from "./desktop.js";
-import { canonicalPath, insidePath, namesPath, samePath } from "./paths.js";
+import { canonicalPath, insidePath, namesPath } from "./paths.js";
 import { applyPrompts } from "./prompts.js";
+import { checkoutsOf } from "./repos.js";
 import type { State } from "./state.js";
 import { deviceName, sharedDir } from "./store.js";
 import type { Claim, DeclaredRun, Project, Run } from "./types.js";
 
 /** All checkouts of a project path: the path itself plus its git worktrees. */
-function rootsOf(p: string, cache: Map<string, string[]>): string[] {
-  const hit = cache.get(p);
-  if (hit) return hit;
-  const roots = [p];
-  try {
-    const git = (args: string[]) => execFileSync("git", ["-C", p, ...args], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"], timeout: 5000 });
-    // a folder inside a bigger repo (a notes vault, a monorepo package) must not claim the whole repo
-    const top = git(["rev-parse", "--show-toplevel"]).trim();
-    if (!samePath(top, p)) {
-      cache.set(p, roots);
-      return roots;
-    }
-    const out = git(["worktree", "list", "--porcelain"]);
-    for (const line of out.split("\n")) {
-      if (line.startsWith("worktree ")) {
-        const w = line.slice("worktree ".length).trim();
-        if (w && !roots.includes(w)) roots.push(w);
-      }
-    }
-  } catch {
-    // not a git checkout, or git missing; the path alone still matches
-  }
-  cache.set(p, roots);
-  return roots;
+function rootsOf(p: string): string[] {
+  return [...new Set([p, ...checkoutsOf(p)])];
 }
 
 interface Matcher {
@@ -43,10 +21,9 @@ interface Matcher {
 }
 
 function matchers(projects: Project[]): Matcher[] {
-  const cache = new Map<string, string[]>();
   return projects.map((p) => ({
     project: p.name,
-    roots: p.paths.flatMap((x) => rootsOf(x, cache)).map((r) => ({ path: r, canonical: canonicalPath(r) })),
+    roots: p.paths.flatMap((x) => rootsOf(x)).map((r) => ({ path: r, canonical: canonicalPath(r) })),
   }));
 }
 
