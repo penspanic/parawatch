@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.4.7 (2026-12-26)
 
 - Right click a comparison, or any picture or video of a card, to copy it as it is shown, names and all, and paste it to someone. Side by side copies all of them in one picture, the slider with its line where it is, and a video the frame it is at. The picture is drawn from the files, so it is as sharp as they are and has no buttons on it.
 - The Running column beside the inbox folds to a strip with a dot per session, and the card takes the room: its pictures grow with it. The app remembers it.
