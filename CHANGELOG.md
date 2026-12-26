@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- Right click a comparison, or any picture or video of a card, to copy it as it is shown, names and all, and paste it to someone. Side by side copies all of them in one picture, the slider with its line where it is, and a video the frame it is at. The picture is drawn from the files, so it is as sharp as they are and has no buttons on it.
+- The Running column beside the inbox folds to a strip with a dot per session, and the card takes the room: its pictures grow with it. The app remembers it.
+- Fixed: right click on a comparison in a card opened the menu of its first picture, whichever was shown.
+
 ## 0.4.6 (2026-12-26)
 
 - Going to the next video of a comparison starts it from its beginning. It started where the last one was left, so after watching one to its end the next was over at once. Side by side and the slider still play them at the same moment.

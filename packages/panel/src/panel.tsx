@@ -8,6 +8,7 @@
 import { h, render } from "preact";
 import { fly, morph, ring, settle, spots } from "./motion";
 import { isLeft } from "../../../src/core/needs.js";
+import { drawShot, type Shot } from "./shot";
 import { allNeeds, doneItems, inProject, needItem, runningItems, todoItems, waitingItems, type Item, type View, VIEWS } from "./model";
 import type { GalleryContext } from "./gallery";
 import { runLabelText, type RunTitles } from "./runTitle";
@@ -50,6 +51,7 @@ const GONE_MS = 15_000;
 
 const LAYOUT_KEY = "parawatch:layout";
 const SPAN_KEY = "parawatch:chart-span";
+const RAIL_KEY = "parawatch:running-column";
 
 function remembered(key: string): string | null {
   try {
@@ -82,6 +84,8 @@ export class Panel {
   error?: string;
   layout: Layout = remembered(LAYOUT_KEY) === "board" ? "board" : "inbox";
   size: Size = "narrow";
+  /** the running column beside the inbox is folded to a strip, to read in more room */
+  railFolded = remembered(RAIL_KEY) === "folded";
   view: View = "you";
   /** only this project, when the human picked one */
   project?: string;
@@ -142,6 +146,7 @@ export class Panel {
       open: (t) => backend.open(t),
       icon: (e, n) => host.icon(e, n),
       menu: (e, f) => this.menu(e, f),
+      mediaMenu: (e, f, shot) => this.mediaMenu(e, f, shot),
     };
     root.addEventListener("pointerdown", () => (this.pressing = true));
     const up = () => {
@@ -424,6 +429,14 @@ export class Panel {
     return this.root.querySelector<HTMLElement>(`[data-key="${CSS.escape(key)}"]:not(.pw-detail)`);
   }
 
+  foldRail(folded: boolean): void {
+    morph(this.root, () => {
+      this.railFolded = folded;
+      remember(RAIL_KEY, folded ? "folded" : "open");
+      this.paint();
+    });
+  }
+
   private key(e: KeyboardEvent): void {
     if (e.defaultPrevented || e.isComposing || !this.snapshot || !this.root.isConnected) return;
     if (document.querySelector(".pw-viewer")) return;
@@ -585,6 +598,24 @@ export class Panel {
       e.stopPropagation();
       menu.call(this.backend, file);
     });
+  }
+
+  /** The menu of a picture: the file's, and copying what is shown, names and all. */
+  private mediaMenu(e: MouseEvent, file: string, shot: Shot | undefined): void {
+    if (!this.backend.targetMenu) return;
+    e.preventDefault();
+    e.stopPropagation();
+    const label = shot && shot.parts.length > 1 ? "Copy Comparison" : "Copy Image";
+    this.backend.targetMenu(file, shot && this.backend.copyImage ? { label, run: () => void this.copyShot(shot) } : undefined);
+  }
+
+  private async copyShot(shot: Shot): Promise<void> {
+    try {
+      await this.backend.copyImage!(await (await drawShot(shot)).arrayBuffer());
+      this.host.notice(shot.parts.length > 1 ? "Comparison copied" : "Image copied");
+    } catch (err) {
+      this.host.notice(`Could not copy: ${said(err)}`);
+    }
   }
 
   // ---------------------------------------------------------------- what a run can do

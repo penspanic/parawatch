@@ -5,6 +5,7 @@
  */
 import type { Card } from "./types";
 import { basename, isMedia, IMAGE, VIDEO } from "./files";
+import { gridShot, type Shot } from "./shot";
 import { openViewer, type ViewMode } from "./viewer";
 
 /** What the gallery needs from the panel. */
@@ -15,6 +16,8 @@ export interface GalleryContext {
   open(target: string): void;
   icon(el: HTMLElement, name: string): void;
   menu(el: HTMLElement, file: string): void;
+  /** the menu for a picture, with what is shown now to copy */
+  mediaMenu(e: MouseEvent, file: string, shot: Shot | undefined): void;
 }
 
 function el<K extends keyof HTMLElementTagNameMap>(tag: K, cls?: string, text?: string, parent?: HTMLElement): HTMLElementTagNameMap[K] {
@@ -109,6 +112,19 @@ function fileLink(ctx: GalleryContext, f: string): HTMLElement {
   return b;
 }
 
+/** The picture a cell shows now, or the frame its video is at, with its name. */
+function shotOf(ctx: GalleryContext, media: HTMLImageElement | HTMLVideoElement | undefined, file: string, label: string): Shot | undefined {
+  const src = ctx.urls.get(file);
+  if (!media || !src) return undefined;
+  const video = media instanceof HTMLVideoElement;
+  const own = video ? { w: media.videoWidth, h: media.videoHeight } : { w: media.naturalWidth, h: media.naturalHeight };
+  const w = media.clientWidth;
+  if (!own.w || !w) return undefined;
+  // whole, at the width it has in the card: the cell may show it a pixel cut or with bars beside it
+  const place = { x: 0, y: 0, w, h: (w * own.h) / own.w };
+  return gridShot([{ part: { src, video, t: video ? media.currentTime : undefined, place, own, label: label || undefined }, seen: place }], 1);
+}
+
 /** Fill `row` with `files`, each with its caption and the number of the choice it belongs to. */
 export function buildMedia(ctx: GalleryContext, files: string[], row: HTMLElement, c?: Card): void {
   const m = c?.media;
@@ -197,7 +213,7 @@ export function buildMedia(ctx: GalleryContext, files: string[], row: HTMLElemen
       if (k >= 0) select(k);
     });
     item.title = members[0]!;
-    ctx.menu(item, members[0]!);
+    item.addEventListener("contextmenu", (e) => ctx.mediaMenu(e, members[current]!, shotOf(ctx, layers[current], members[current]!, [option(members[current]!), caps[current]].filter(Boolean).join(" · "))));
 
     members.forEach((f, k) => {
       if (!isMedia(f)) {
@@ -287,6 +303,7 @@ export function openView(ctx: GalleryContext, files: string[], file: string, c?:
     {
       icon: (e, name) => ctx.icon(e, name),
       openExternal: (f) => ctx.open(f),
+      menu: (e, f, shot) => ctx.mediaMenu(e, f, shot),
     },
     { mode },
   );

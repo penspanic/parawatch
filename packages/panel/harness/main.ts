@@ -630,6 +630,15 @@ const backend: Backend = {
   open: (t) => log(`open ${t}`),
   chat,
   mediaUrl: async (f) => media[f],
+  // no system menu here: a right click copies at once, and what was copied is kept to look at
+  targetMenu: (t, copy) => {
+    log(`menu ${t}${copy ? ` with ${copy.label}` : ""}`);
+    copy?.run();
+  },
+  copyImage: async (png) => {
+    log(`copied ${png.byteLength} bytes`);
+    (window as unknown as { copied: string }).copied = btoa(new Uint8Array(png).reduce((s, b) => s + String.fromCharCode(b), ""));
+  },
   saveAttachment: async (_d, ext) => `/tmp/pasted.${ext}`,
   droppedPath: (f) => `/Users/me/Desktop/${f.name}`,
   // site icons as data URLs in harness/icons.json, when that file is there ({ "https://claude.ai/": "data:..." })

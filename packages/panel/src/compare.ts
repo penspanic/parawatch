@@ -5,6 +5,8 @@
  * it, and one bar plays, pauses, moves and steps them all by a frame.
  */
 
+import { gridShot, overlap, sliderShot, type Rect, type Seen, type Shot } from "./shot";
+
 export type CompareMode = "side" | "wipe";
 
 export interface CompareItem {
@@ -47,6 +49,10 @@ export interface Compare {
   key(e: KeyboardEvent): boolean;
   resize(): void;
   moment(): Moment | undefined;
+  /** what is shown now, to copy as one picture; nothing while it loads */
+  shot(): Shot | undefined;
+  /** the file under a spot of the window */
+  fileAt(x: number, y: number): string | undefined;
   destroy(): void;
 }
 
@@ -365,6 +371,27 @@ export function openCompare(stage: HTMLElement, items: CompareItem[], mode: Comp
     }
     root.classList.toggle("is-zoomed", z > 1.001);
     opts.onZoom?.();
+  };
+  /** what a pane shows of one of its pictures, in the pane's own pixels */
+  const seen = (p: Pane, l: Layer): Seen | undefined => {
+    const s = paneSize(p);
+    const b = box(p);
+    if (!l.w || !b.w) return undefined;
+    const o = boxOrigin(s, b, z, cx, cy);
+    const k = Math.min(b.w / l.w, b.h / l.h) * z;
+    const place: Rect = { x: o.x + (b.w * z - l.w * k) / 2, y: o.y + (b.h * z - l.h * k) / 2, w: l.w * k, h: l.h * k };
+    const t = l.media instanceof HTMLVideoElement ? l.media.currentTime : undefined;
+    return { part: { src: l.item.src, video: l.item.video, t, place, own: { w: l.w, h: l.h }, label: name(l.item) }, seen: overlap(place, { x: 0, y: 0, ...s }) };
+  };
+  const shot = (): Shot | undefined => {
+    if (loading.size) return undefined;
+    if (mode === "side") {
+      const cells = panes.map((p) => seen(p, p.layers[0]!)).filter((x): x is Seen => !!x);
+      return gridShot(cells, new Set(panes.map((p) => Math.round(p.el.getBoundingClientRect().left))).size);
+    }
+    const p = panes[0]!;
+    const [a, b] = p.layers.map((l) => seen(p, l));
+    return a && b ? sliderShot(a, b, parseFloat(p.divider!.style.left) || 0) : undefined;
   };
   /** side by side, in rows or a column, whichever shows the pictures largest */
   const arrange = () => {
@@ -753,6 +780,12 @@ export function openCompare(stage: HTMLElement, items: CompareItem[], mode: Comp
       draw();
     },
     moment: () => clock.moment(),
+    shot,
+    fileAt: (x, y) => {
+      const p = paneAt(x, y);
+      if (!p?.divider) return p?.layers[0]?.item.file;
+      return p.layers[x < p.divider.getBoundingClientRect().left + p.divider.offsetWidth / 2 ? 0 : 1]?.item.file;
+    },
     destroy: () => {
       clock.stop();
       ro?.disconnect();

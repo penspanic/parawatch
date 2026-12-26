@@ -406,6 +406,38 @@ describe("the inbox", () => {
     expect($(".pw-round .pw-talk")?.textContent).toContain("On it");
   });
 
+  it("the running column folds to a strip and stays folded", () => {
+    width(1600);
+    const s = snapshot({ cards: [card({ id: "c1", title: "A?" })], runs: [run({ id: "s-work", title: "Work" })] });
+    mount(s);
+    expect($(".pw-rail h2")?.textContent).toBe("Running");
+    $('[aria-label="Fold the running column"]')!.click();
+    expect($(".pw-rail h2")).toBeNull();
+    expect($(".pw-frame")?.classList.contains("is-rail-folded")).toBe(true);
+    expect($$(".pw-rail .pw-dot").length).toBe(1);
+    mount(s);
+    expect($(".pw-rail h2")).toBeNull();
+    $('[aria-label="Show what is running"]')!.click();
+    expect($(".pw-rail h2")?.textContent).toBe("Running");
+  });
+
+  it("right click on a card's comparison is about the picture shown, and offers to copy it with its name", async () => {
+    backend.mediaUrl.mockImplementation(async (f: string) => `blob:${f}`);
+    backend.copyImage = vi.fn(async () => {});
+    mount(snapshot({ cards: [card({ id: "c1", title: "Which?", attach: ["/c/a.png", "/c/b.png"], media: { captions: ["Before", "After"], compare: [[0, 1]] } })] }));
+    await vi.waitFor(() => expect($$<HTMLImageElement>(".pw-media-img")[1]?.src).toBe("blob:/c/b.png"));
+    const click = () => $(".pw-compare")!.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true }));
+    click();
+    // not loaded yet: the file's menu, nothing to copy
+    expect(backend.targetMenu).toHaveBeenLastCalledWith("/c/a.png", undefined);
+    $$(".pw-media-tab")[1]!.click();
+    for (const i of $$<HTMLImageElement>(".pw-media-img")) {
+      Object.defineProperties(i, { naturalWidth: { value: 800 }, naturalHeight: { value: 600 }, clientWidth: { value: 400 } });
+    }
+    click();
+    expect(backend.targetMenu).toHaveBeenLastCalledWith("/c/b.png", { label: "Copy Image", run: expect.any(Function) });
+  });
+
   it("a card its agent left comes back to be answered again or dismissed; one from long ago is folded", () => {
     const gone = (id: string, days: number) => card({ id, title: id, openedAt: ago((days + 1) * 1440), session: `gone-${id}`, status: "answered", options: ["Ears", "Helmet"], answers: [{ seq: 2, at: ago(days * 1440), by: "human", choice: 1 }] });
     mount(snapshot({ cards: [gone("c1", 2), gone("c2", 20)] }));

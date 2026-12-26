@@ -147,6 +147,16 @@
 .pw-frame.is-inbox.has-rail {
   grid-template-columns: 216px 344px minmax(0, 1fr) 316px;
 }
+.pw-frame.is-inbox.is-rail-folded {
+  grid-template-columns: 216px 344px minmax(0, 1fr) 40px;
+}
+/* folded to read in more room: pictures use it, lines of text stay a readable length */
+.is-rail-folded .pw-wrap {
+  max-width: 1180px;
+}
+.is-rail-folded .pw-wrap > :is(.pw-md, .pw-talk) {
+  max-width: 860px;
+}
 .pw-frame.is-inbox.is-clear {
   grid-template-columns: 216px minmax(0, 1fr);
 }
@@ -1611,6 +1621,28 @@
   margin-left: auto;
   font-size: 13px;
   color: var(--dim);
+}
+.pw-panel .pw-rail.is-folded > button {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  padding: 18px 0;
+  overflow: hidden;
+  color: var(--mid);
+}
+.pw-panel .pw-rail.is-folded > button:hover {
+  color: var(--ink);
+  background: var(--pw-hover);
+}
+.pw-rail.is-folded .pw-icon {
+  margin-bottom: 4px;
+}
+.pw-rail.is-folded .pw-icon svg {
+  width: 17px;
+  height: 17px;
 }
 .pw-rail-list {
   flex: 1;
