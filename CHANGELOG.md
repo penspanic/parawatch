@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.4.6 (2026-12-26)
 
 - Going to the next video of a comparison starts it from its beginning. It started where the last one was left, so after watching one to its end the next was over at once. Side by side and the slider still play them at the same moment.
 - A card you answered is out of your inbox until its agent needs you again. It waits under "With the agent", with the agent's latest note. When the agent has what you asked for, it puts the same card back with the new `parawatch again <card> "<what is new>"`: new pictures, words or choices, a notification, and what you said last at the top. The earlier rounds stay on the card, folded.
