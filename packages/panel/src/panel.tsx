@@ -7,6 +7,7 @@
  */
 import { h, render } from "preact";
 import { fly, morph, ring, settle, spots } from "./motion";
+import { isLeft } from "../../../src/core/needs.js";
 import { allNeeds, doneItems, inProject, needItem, runningItems, todoItems, waitingItems, type Item, type View, VIEWS } from "./model";
 import type { GalleryContext } from "./gallery";
 import { runLabelText, type RunTitles } from "./runTitle";
@@ -450,7 +451,7 @@ export class Panel {
       if (this.layout === "board" || on?.closest("select")) return;
       e.preventDefault();
       this.step(e.key === "ArrowDown" || e.key === "j" ? 1 : -1);
-    } else if (/^[1-9]$/.test(e.key) && card?.status === "open" && card.options && Number(e.key) <= card.options.length) {
+    } else if (/^[1-9]$/.test(e.key) && card && (card.status === "open" || isLeft(card, this.snapshot!)) && card.options && Number(e.key) <= card.options.length) {
       this.armed = this.armed === Number(e.key) ? undefined : Number(e.key);
       this.draw();
     } else if (e.key === "Enter" && this.armed !== undefined && card) {

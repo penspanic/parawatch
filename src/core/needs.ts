@@ -13,6 +13,8 @@ export type NeedKind =
   | "ask"
   /** an answered card or a pull request no session gets: the project needs a lead */
   | "stranded"
+  /** a card the human answered that its agent stopped working on, neither closed nor put back */
+  | "left"
   /** an agent's pull request ready for the human's review or merge */
   | "turn"
   /** someone else's pull request asking the human for a review */
@@ -41,8 +43,9 @@ export interface Need {
 
 const sameSession = (a?: string, b?: string) => !!a && !!b && (a.startsWith(b) || b.startsWith(a));
 
-/** When the matter came up: `since` when it is older than the card, else when the card opened. */
-export function cardStart(c: Pick<Card, "since" | "openedAt">): string {
+/** When the matter came up: when an agent last put the card back, else `since` when it is older than the card, else when it opened. */
+export function cardStart(c: Pick<Card, "since" | "openedAt" | "againAt">): string {
+  if (c.againAt) return c.againAt;
   return c.since && c.since < c.openedAt ? c.since : c.openedAt;
 }
 
@@ -68,14 +71,39 @@ export function projectOf(r: Run, s: Pick<Snapshot, "runs" | "prs" | "news">): s
   return undefined;
 }
 
+const HOUR = 3_600_000;
+/** An agent not seen working for this long after the last word on an answered card has dropped it. */
+const LEFT_QUIET_MS = 24 * HOUR;
+/** The same for one that said it is done, or was archived. The project's lead has this long to take over. */
+const LEFT_ENDED_MS = HOUR;
+/** Left for longer than this, it is old news. */
+export const LEFT_OLD_MS = 7 * 24 * HOUR;
+
+/** When the last word on a card was said, by either side. */
+export function lastWord(c: Card): string {
+  return [...c.answers, ...c.comments].reduce((at, x) => (x.at > at ? x.at : at), c.againAt ?? c.openedAt);
+}
+
+/**
+ * Whether an answered card was left: it is the agent's turn, and the agent that has it stopped
+ * without closing the card or putting it back. Until then the card stays out of the human's way.
+ */
+export function isLeft(c: Card, s: Pick<Snapshot, "runs" | "generatedAt">): boolean {
+  if (c.status !== "answered" || c.unrouted) return false;
+  const quiet = Date.parse(s.generatedAt) - Date.parse(lastWord(c));
+  if (c.ownerEnded) return quiet > LEFT_ENDED_MS;
+  const owner = c.session ?? c.lead;
+  return quiet > LEFT_QUIET_MS && !s.runs.some((r) => !r.done && sameSession(r.id, owner));
+}
+
 export function cardVerb(c: Card): string {
   if (c.kind === "decide") return c.action ? "Approve" : c.options?.length ? "Choose" : "Answer";
   return c.kind === "try" ? "Try" : "Do";
 }
 
 /** Most pressing first: what holds an agent up, then questions, then what is ready for the human. */
-const RANK: Record<NeedKind, number> = { permission: 0, card: 2, deploy: 1, ask: 4, stranded: 5, turn: 6, review: 7, thread: 8 };
-const rank = (n: Need) => (n.card && n.kind === "card" ? (n.card.kind === "block" ? 0.5 : n.card.kind === "try" ? 3 : 2) : RANK[n.kind]);
+const RANK: Record<NeedKind, number> = { permission: 0, card: 2, deploy: 1, ask: 4, stranded: 5, turn: 6, review: 7, thread: 8, left: 9 };
+const rank = (n: Need, now: number) => (n.kind === "left" && now - Date.parse(n.at!) > LEFT_OLD_MS ? RANK.left + 1 : n.card && n.kind === "card" ? (n.card.kind === "block" ? 0.5 : n.card.kind === "try" ? 3 : 2) : RANK[n.kind]);
 
 /** Everything that needs the human, most pressing first and the longest waiting first within that. */
 export function needs(s: Snapshot | undefined): Need[] {
@@ -85,6 +113,7 @@ export function needs(s: Snapshot | undefined): Need[] {
     const common = { key: `card:${c.id}`, project: c.project, title: c.title, card: c };
     if (c.status === "open" && c.kind !== "todo") out.push({ ...common, kind: "card", verb: cardVerb(c), at: cardStart(c), counts: true });
     else if (c.status === "answered" && c.unrouted) out.push({ ...common, kind: "stranded", verb: "Assign", at: c.answers.at(-1)?.at ?? c.openedAt, counts: false });
+    else if (isLeft(c, s)) out.push({ ...common, kind: "left", verb: "Left", at: lastWord(c), counts: false });
   }
   for (const r of s.runs) {
     if (!r.asks) continue;
@@ -99,7 +128,8 @@ export function needs(s: Snapshot | undefined): Need[] {
     else if (p.unrouted) out.push({ ...common, kind: "stranded", verb: "Assign", counts: false });
   }
   for (const t of s.inbox ?? []) out.push({ key: `inbox:${t.key}`, kind: "thread", verb: "Read", project: t.project, title: t.title, at: t.at, counts: false, thread: t });
-  return out.sort((a, b) => rank(a) - rank(b) || (a.at ?? "").localeCompare(b.at ?? ""));
+  const now = Date.parse(s.generatedAt);
+  return out.sort((a, b) => rank(a, now) - rank(b, now) || (a.at ?? "").localeCompare(b.at ?? ""));
 }
 
 /** How many of them the badge counts. */

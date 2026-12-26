@@ -44,6 +44,12 @@ describe("what needs the human", () => {
     expect(alertFor(open("block"), noRuns)?.title).toBe("game · Blocked");
     expect(alertFor(open("todo"), noRuns)).toBeUndefined();
     expect(alertFor(ev({ type: "card.answer", card: "c9", by: "human", choice: 1 }), noRuns)).toBeUndefined();
+    // put back in front of the human; a note on it is not
+    const again = ev({ type: "card.again", card: "c9", by: "agent", text: "No ears now", set: {} });
+    const known = (kind: Card["kind"]) => ({ ...noRuns, card: () => ({ id: "c9", kind, project: "game", title: "Ship it?" }) });
+    expect(alertFor(again, known("decide"))).toEqual({ title: "game · Decide, again", body: "Ship it?\nNo ears now", card: "c9" });
+    expect(alertFor(again, known("todo"))).toBeUndefined();
+    expect(alertFor(ev({ type: "card.comment", card: "c9", by: "agent", text: "On it" }), known("decide"))).toBeUndefined();
     expect(alertFor(ev({ type: "run.end", run: "r2", status: "failed", note: "UI test timed out" }), { runTitle: () => "PR 212 CI" })).toEqual({
       title: "A job failed",
       body: "PR 212 CI: UI test timed out",

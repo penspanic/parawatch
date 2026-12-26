@@ -17,7 +17,8 @@ parawatch try -p game "Try build 139" --open /path/Game.app --look "does the gla
 parawatch block -p app "Install the iPad simulator runtime"
 parawatch todo -p game "Check the GitHub bill" --since 2026-10-01
 parawatch wait                   # run in the background; exits when the human answers
-parawatch comment c4 "baking the top box now"   # a note on the card; does not wake anyone
+parawatch comment c4 "baking the top box now"   # a note on the card; asks nobody anything
+parawatch again c4 "the top box, baked" --attach top.mp4   # the human should look again: the same card comes back
 parawatch close c4 -n "used the top box"
 parawatch run start -p game "overnight bench" --heartbeat 600 --log bench.log   # a job with no agent log
 parawatch claim --done "Merged #88; login works on staging"                    # when the work is finished
@@ -26,6 +27,8 @@ parawatch claim --done "Merged #88; login works on staging"                    #
 An agent claims the project the work is for, not the folder it runs in, and claims again when it moves to other work. A claim of `--kind scheduled` folds the runs of a schedule into one row. `--done` marks the session finished until someone writes to it again, and its line goes into the digest.
 
 An approval (`ask --action`) shows the exact command and the text it sends, with Do it and Don't, so the human can say yes without opening the session.
+
+An answered card is the agent's: it leaves the inbox for the waiting list, under "With the agent", until the agent closes it or puts it back with `parawatch again <card> "<what is new>"`. A card put back is open again and notifies again, with what is new at the top and the earlier rounds (their pictures, choices and answers) folded below; whatever `again` is not given stays as it was. `comment` leaves a note and does not bring the card back. When the agent stops without doing either (its session has ended for an hour, or nothing was heard on the card or from the session for a day), the card returns to the inbox under "Left by the agent" and to `status` under LEFT BY THE AGENT, without counting in the badge; the human writes to it again or dismisses it.
 
 The human can dismiss a card that no longer matters, with Dismiss on the card in the app or `parawatch dismiss <card> -n "why"`. The card closes without an answer, and the agent that asked gets "dismissed by the human" at its next `wait` or `inbox`.
 

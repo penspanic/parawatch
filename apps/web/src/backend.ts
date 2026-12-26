@@ -5,6 +5,7 @@
  */
 import type { Backend, Reply, Run } from "@parawatch/panel";
 import type { Space } from "./space";
+import { cardFiles } from "../../../src/core/state.js";
 import { askDeploy } from "../../../src/core/deployViews.js";
 
 const MIME: Record<string, string> = {
@@ -57,7 +58,7 @@ export function phoneBackend(space: Space, openUrl: (url: string) => void, notic
       if (reply.choice === undefined && !comment) throw new Error("Pick an option or write a note");
       if (reply.choice !== undefined && (!Number.isInteger(reply.choice) || reply.choice < 1 || reply.choice > (c.options?.length ?? 0))) throw new Error("That option is not on the card");
       const seen = space.events().filter((e) => e.type === "card.answer" && e.card === id).length;
-      await space.append({ type: "card.answer", card: id, by: "human", choice: reply.choice, comment, seen });
+      await space.append({ type: "card.answer", card: id, by: "human", choice: reply.choice, comment, seen, round: c.rounds ? c.rounds.length + 1 : undefined });
     },
 
     async dismiss(id: string) {
@@ -93,7 +94,7 @@ export function phoneBackend(space: Space, openUrl: (url: string) => void, notic
       let p = media.get(file);
       if (!p) {
         p = (async () => {
-          const c = [...space.state().cards.values()].find((x) => x.attach?.includes(file));
+          const c = [...space.state().cards.values()].find((x) => cardFiles(x).includes(file));
           const rel = space.sharedPath(file, c?.dev);
           if (!rel) return undefined;
           const bytes = await space.fileBytes(rel).catch(() => undefined);

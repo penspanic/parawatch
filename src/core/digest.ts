@@ -96,6 +96,7 @@ export function digest(date: string, now = Date.now()): Digest {
       }
       case "card.open":
       case "card.answer":
+      case "card.again":
       case "card.close": {
         const id = e.type === "card.open" ? e.card.id : e.card;
         const card = state.cards.get(id);
@@ -106,9 +107,10 @@ export function digest(date: string, now = Date.now()): Digest {
         if (!row) s.cards.push((row = { id, title: card.title, events: [] }));
         if (e.type === "card.open") row.events.push("opened");
         else if (e.type === "card.answer") {
-          const choice = e.choice !== undefined ? card.options?.[e.choice - 1] : undefined;
+          const choice = e.choice !== undefined ? (card.rounds?.[(e.round ?? 1) - 1] ?? card).options?.[e.choice - 1] : undefined;
           row.events.push(`answered${choice ? `: ${choice}` : e.comment ? `: ${e.comment}` : ""}`);
-        } else row.events.push(`closed${e.note ? `: ${e.note}` : ""}`);
+        } else if (e.type === "card.again") row.events.push(`asked again: ${e.text}`);
+        else row.events.push(`closed${e.note ? `: ${e.note}` : ""}`);
         break;
       }
       case "run.start":

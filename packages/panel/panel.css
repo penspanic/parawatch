@@ -873,6 +873,58 @@
   color: inherit;
   text-decoration: underline;
 }
+.pw-crumb .pw-round-n {
+  font-weight: 600;
+  color: var(--ink);
+}
+/* what the card was before it came back */
+.pw-rounds {
+  display: grid;
+  padding-top: 4px;
+}
+.pw-panel .pw-round-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 9px 0;
+  font-size: 13px;
+  color: var(--mid);
+}
+.pw-round-head b {
+  font-weight: 600;
+}
+.pw-panel .pw-round-head:hover {
+  color: var(--ink);
+}
+.pw-round-head .pw-icon svg {
+  width: 12px;
+  height: 12px;
+  transition: transform 260ms var(--soft);
+}
+.pw-round-head[aria-expanded="true"] .pw-icon svg {
+  transform: rotate(90deg);
+}
+.pw-round {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 14px;
+  padding: 4px 0 18px 20px;
+}
+.pw-round h2 {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 600;
+}
+.pw-round-options {
+  margin: 0;
+  padding-left: 20px;
+  color: var(--mid);
+}
+.pw-round-options .is-chosen {
+  font-weight: 600;
+  color: var(--ink);
+}
 .pw-outcome {
   display: grid;
   gap: 8px;

@@ -12,7 +12,7 @@ Device names are `a-z`, `0-9` and `-`, up to 32 characters (`mac`, `winpc`).
 
 | Path | Writer | What it holds |
 |--|--|--|
-| `events/<device>.jsonl` | that device | Its log: one JSON event per line, appended. Every line has `v` (format), `seq` (order within this log), `ts` and `type`: `card.open`, `card.answer`, `card.close`, `run.claim`, `pr.change` and the rest in `src/core/types.ts` (`EventBody`). Readers merge all logs in time order. A line cut short by a carrier is skipped until it is whole. |
+| `events/<device>.jsonl` | that device | Its log: one JSON event per line, appended. Every line has `v` (format), `seq` (order within this log), `ts` and `type`: `card.open`, `card.answer`, `card.again`, `card.close`, `run.claim`, `pr.change` and the rest in `src/core/types.ts` (`EventBody`). Readers merge all logs in time order. A line cut short by a carrier is skipped until it is whole. |
 | `devices/<device>.json` | that device | Its name, platform, home and shared folder paths (to map paths between machines), named roots, version and last sign of life. |
 | `runs/<device>.json` | that device | `{ v, device, at, runs }`: what its agents are doing, rewritten about every 30 s while parawatch runs there. Older than 15 minutes counts as gone. |
 | `listeners/<device>-<pid>.json` | that device | A `wait` running there, with a beat every minute; three minutes without one counts as gone. |

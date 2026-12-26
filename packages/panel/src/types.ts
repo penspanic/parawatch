@@ -3,7 +3,7 @@ import type { Card, Snapshot } from "../../../src/core/types.js";
 import type { ChatState } from "../../../src/core/chatTypes.js";
 
 export type { ChatItem, ChatSettings, ChatState, ChatView } from "../../../src/core/chatTypes.js";
-export type { Answer, Card, CardKind, Comment, DeployView, InboxThread, IssueView, Listener, NewsItem, PrView, Project, Run, RunState, Snapshot } from "../../../src/core/types.js";
+export type { Answer, Card, CardKind, CardRound, Comment, DeployView, InboxThread, IssueView, Listener, NewsItem, PrView, Project, Run, RunState, Snapshot } from "../../../src/core/types.js";
 
 /** One line of `parawatch watch`. */
 export interface PwEvent {

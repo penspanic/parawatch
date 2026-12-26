@@ -111,7 +111,7 @@ const KIND_PAINT: Record<Card["kind"], Paint> = { decide: "yellow", try: "cyan",
 export function cardRows(cards: Card[], v: View = PLAIN, now = Date.now(), indent = "", extra: Record<string, string> = {}): string[] {
   const idW = Math.max(3, ...cards.map((c) => c.id.length));
   const projW = Math.min(16, Math.max(0, ...cards.map((c) => textWidth(c.project + (c.task ? `/${c.task}` : "")))));
-  const noteOf = (c: Card) => (c.status === "answered" ? " · answered" : c.status === "closed" ? " · closed" : "") + (extra[c.id] ? ` · ${extra[c.id]}` : "");
+  const noteOf = (c: Card) => (c.rounds ? ` · round ${c.rounds.length + 1}` : "") + (c.status === "answered" ? " · answered" : c.status === "closed" ? " · closed" : "") + (extra[c.id] ? ` · ${extra[c.id]}` : "");
   const fixed = textWidth(indent) + idW + 2 + 7 + 2 + projW + 2 + 2 + 4;
   const titleW = Math.min(v.width - fixed, Math.max(0, ...cards.map((c) => textWidth(c.title + noteOf(c)))));
   return cards.map((c) => {
@@ -145,6 +145,19 @@ function hhmm(iso: string): string {
   return `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
 }
 
+/** What was said on one round of a card, in order. */
+function said(r: Pick<Card, "options" | "answers" | "comments">): string[] {
+  const lines = [
+    ...r.answers.map((a) => {
+      const choice = a.choice !== undefined ? ` chose ${a.choice}${r.options?.[a.choice - 1] ? ` (${r.options[a.choice - 1]})` : ""}` : "";
+      const late = a.late ? "  (not used: given at the same time as the answer before it, which stands)" : "";
+      return { at: a.at, text: ["", `${a.by}${a.dev ? ` on ${a.dev}` : ""}${choice}${a.comment ? `: ${a.comment}` : ""}${late}`, ...(a.attach ?? []).map((f) => `  attached ${f}`)] };
+    }),
+    ...r.comments.map((m) => ({ at: m.at, text: [`${m.by}: ${m.text}`] })),
+  ];
+  return lines.sort((a, b) => a.at.localeCompare(b.at)).flatMap((l) => l.text);
+}
+
 export function cardDetail(c: Card): string {
   const out: string[] = [];
   out.push(`${c.id} · ${KIND_LABEL[c.kind]} · ${c.project}${c.task ? ` [${c.task}]` : ""} · ${c.status}`);
@@ -164,14 +177,13 @@ export function cardDetail(c: Card): string {
   if (c.from || c.session) out.push(`From: ${[c.from, c.session ? `session ${c.session.slice(0, 8)}` : ""].filter(Boolean).join(", ")}`);
   out.push(`Opened: ${new Date(c.openedAt).toLocaleString()}${c.since ? `, first came up ${new Date(c.since).toLocaleDateString()}` : ""}`);
   if (c.dev) out.push(`Machine: ${c.dev}`);
-  for (const a of c.answers) {
-    const choice = a.choice !== undefined ? ` chose ${a.choice}${c.options?.[a.choice - 1] ? ` (${c.options[a.choice - 1]})` : ""}` : "";
-    const where = a.dev ? ` on ${a.dev}` : "";
-    const late = a.late ? "  (not used: given at the same time as the answer before it, which stands)" : "";
-    out.push("", `${a.by}${where}${choice}${a.comment ? `: ${a.comment}` : ""}${late}`);
-    for (const f of a.attach ?? []) out.push(`  attached ${f}`);
+  for (const [i, r] of (c.rounds ?? []).entries()) {
+    out.push("", `Round ${i + 1}, ${new Date(r.at).toLocaleString()}${r.title !== c.title ? `: ${r.title}` : ""}`);
+    if (r.attach !== c.attach) for (const a of attachLines(r.attach, r.media)) out.push(`Attached: ${a}`);
+    out.push(...said(r));
   }
-  for (const m of c.comments) out.push(`${m.by}: ${m.text}`);
+  if (c.rounds) out.push("", `Round ${c.rounds.length + 1}, ${new Date(c.againAt!).toLocaleString()}`);
+  out.push(...said(c));
   if (c.closeNote) out.push("", `Closed: ${c.closeNote}`);
   return out.join("\n");
 }
@@ -201,6 +213,7 @@ export function inboxLine(i: InboxItem, lang: Lang = "en"): string {
     if (i.choice !== undefined) parts.push(w.chose(i.choice, i.choiceText));
     if (i.comment) parts.push(`${w.said}: ${i.comment}`);
     if (i.attach?.length) parts.push(`${w.attached}: ${i.attach.join(", ")}`);
+    if (i.earlier) parts.push(w.earlier(i.earlier));
     return parts;
   };
   if (i.kind === "handed") {
@@ -209,7 +222,9 @@ export function inboxLine(i: InboxItem, lang: Lang = "en"): string {
   }
   if (i.kind === "comment") return `${head} ${w.comment}: ${i.comment}`;
   if (i.kind === "dismissed") return `${head} ${w.dismissed}${i.comment ? `; ${w.said}: ${i.comment}` : ""}`;
-  return `${head} ${answer().join("; ")}`;
+  // words where a choice was asked for: the human is not done with this card
+  const more = i.choice === undefined && !i.earlier && card.options?.length && card.status === "answered" && !card.answers.some((a) => a.choice !== undefined) ? ` (${w.again(card.id)})` : "";
+  return `${head} ${answer().join("; ")}${more}`;
 }
 
 /** The project an item belongs to, for its language. */

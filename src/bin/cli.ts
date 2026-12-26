@@ -22,6 +22,8 @@ import {
   openCard,
   prEvent,
   findCard,
+  againCard,
+  heldBy,
   readInbox,
   readState,
   sameSession,
@@ -63,7 +65,7 @@ import { mediaHints } from "../core/media.js";
 import { watchCommand } from "../core/watch.js";
 import { CODEX_APP } from "../core/codexWake.js";
 import { readAppUpdateStatus, requestAppUpdate, waitForAppUpdate } from "../core/appUpdate.js";
-import { needs, todos, waitingPrs, type NeedKind } from "../core/needs.js";
+import { lastWord, LEFT_OLD_MS, needs, todos, waitingPrs, type NeedKind } from "../core/needs.js";
 import { SCHEMA_VERSION, type Card } from "../core/types.js";
 
 const collect = (v: string, prev: string[] = []) => [...prev, v];
@@ -286,7 +288,42 @@ program
   .command("comment <card> <text>")
   .description("add a comment to a card")
   .option("--by <who>", "who comments (use 'human' to wake the agent)", "agent")
-  .action((id: string, text: string, o) => commentCard(id, text, o.by));
+  .action((id: string, text: string, o) => {
+    commentCard(id, text, o.by);
+    const card = findCard(readState(), id);
+    if (o.by !== "human" && card?.status === "answered") {
+      process.stderr.write(`${card.id} stays with you: this is a note, the human is not asked again. To put the card back in front of them: parawatch again ${card.id} "<what is new>"\n`);
+    }
+  });
+
+program
+  .command("again <card> <news>")
+  .description("put an answered card back in front of the human, with what is new; whatever is not given stays as it was")
+  .option("--title <title>", "a new question, when it changed")
+  .option("-b, --body <text>", "new context instead of the old")
+  .option("-o, --option <text>", "a choice, instead of the old ones (repeatable)", collect)
+  .option("-r, --recommend <n>", "the recommended choice, 1-based", int)
+  .option("--attach <[caption=]file>", "what to look at now, instead of the old attachments (repeatable)", collect)
+  .option("--compare <attachments>", "show these attachments as one comparison the human flips between, by caption, file name or place (repeatable)", collect)
+  .option("--option-attach <choice=attachments>", "show attachments beside a choice: \"2=After\" (repeatable)", collect)
+  .option("--grid <columns>", "lay the attachments out in this many columns of one size", int)
+  .option("--open <path>", "app, file or URL to open now (repeatable)", collect)
+  .option("-l, --look <text>", "what to look at")
+  .option("--action <text>", "the exact command or step that runs on yes")
+  .option("--preview <file>", "a file with the text the action sends or changes")
+  .option("--json", "print the card as JSON")
+  .action((id: string, news: string, o) => {
+    const card = againCard(
+      id,
+      news,
+      { title: o.title, body: o.body, options: o.option, recommend: o.recommend, attach: o.attach, compare: o.compare, optionAttach: o.optionAttach, grid: o.grid, open: o.open, look: o.look, action: o.action, preview: o.preview },
+      currentSession(),
+    );
+    notify(card, news.trim());
+    if (o.json) print(card);
+    else process.stdout.write(cardLine(card) + "\n");
+    for (const h of mediaHints(card)) process.stderr.write(h + "\n");
+  });
 
 program
   .command("close <card>")
@@ -509,6 +546,13 @@ program
     // a new lead: earlier leads of the project step down, and it takes what no session got
     const handed = o.role === "lead" && !c.done ? makeLead(c.project, id).handed : [];
     process.stdout.write(`${id.slice(0, 8)} → ${c.project}${c.task ? ` / ${c.task}` : ""}${c.role ? ` (${c.role})` : ""}${c.done ? " · done" : ""}${handed.length ? `; handed ${handed.join(", ")}` : ""}\n`);
+    const held = c.done ? heldBy(id) : [];
+    if (held.length) {
+      process.stdout.write(
+        `The human answered ${held.map((x) => x.id).join(", ")} and ${held.length === 1 ? "it is" : "they are"} still with you. ` +
+          `Close what is handled (parawatch close <card> -n "<what was done>") and put back what they should look at again (parawatch again <card> "<what is new>").\n`,
+      );
+    }
     if (c.done && ledBefore && sameSession(ledBefore, id)) {
       process.stdout.write(
         `This session no longer leads ${c.project}: what no session owns there now waits in parawatch until a session claims --role lead.\n` +
@@ -719,7 +763,8 @@ program
     const stranded = of("stranded").flatMap((n) => n.card ?? []);
     const strandedPrs = of("stranded").flatMap((n) => n.pr ?? []);
     const todo = todos(snap);
-    const answered = cards.filter((c) => c.status === "answered" && !c.unrouted);
+    const left = of("left").map((n) => n.card!);
+    const answered = cards.filter((c) => c.status === "answered" && !c.unrouted && !left.includes(c));
     const waiting = waitingPrs(snap);
     const ls = snap.listeners ?? [];
     const out: string[] = [];
@@ -764,11 +809,17 @@ program
       const dim = (t: string) => (v.color ? `\x1b[2m${t}\x1b[0m` : t);
       out.push(dim(`  pick a lead: parawatch lead ${projects.length === 1 ? projects[0] : "<project>"} <session>   or hand one on: parawatch hand <card or PR> <session>`));
     }
+    if (left.length) {
+      out.push("", head("LEFT BY THE AGENT", left.length, "  (answered, then no word: parawatch answer <card> again, or dismiss <card>)"));
+      const recent = left.filter((c) => now - Date.parse(lastWord(c)) <= LEFT_OLD_MS);
+      out.push(...cardRows(recent, v, now, "  "));
+      if (recent.length < left.length) out.push(`  ${left.length - recent.length} from more than a week ago: parawatch cards`);
+    }
     if (answered.length) {
       const notes: Record<string, string> = {};
       // the snapshot already marked the cards whose session has ended
       for (const c of answered) if (!listenersFor(c, ls, () => false).length) notes[c.id] = "no agent waiting";
-      out.push("", head("ANSWERED, WAITING FOR THE AGENT", answered.length));
+      out.push("", head("ANSWERED, WITH THE AGENT", answered.length));
       out.push(...cardRows(answered, v, now, "  ", notes));
     }
     if (waiting.length) {
@@ -1145,6 +1196,10 @@ const EXAMPLES: Record<string, string[]> = {
     `  --attach "Full=/abs/full.mp4" --attach "Empty=/abs/empty.mp4" --compare "Full,Empty"`,
     `parawatch try -p game "Three bottles after the fix" --grid 3 \\`,
     `  --attach "Candy jar=/abs/a.png" --attach "Piggy bank=/abs/b.png" --attach "Perfume=/abs/c.png"`,
+  ],
+  again: [
+    `parawatch again c12 "The ears are gone and the pose is final" --attach "Front=/abs/front.png" --attach "Far=/abs/far.png" -o "Use it" -o "Not yet"`,
+    `parawatch again c12 "Only 1.3 configs that use the old flag stop loading"   # the reply to a question: the choices stay`,
   ],
   edit: [`parawatch edit c12 --attach "Now=/abs/now.png" --attach "After=/abs/after.png" --compare "Now,After"`, `parawatch edit c12 --grid 2`],
   claim: [

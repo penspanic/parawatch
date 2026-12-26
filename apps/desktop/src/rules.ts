@@ -108,6 +108,7 @@ export interface Alert {
 /** What the notification rules need to know beyond the event. */
 export interface AlertContext {
   runTitle(id: string): string | undefined;
+  card?(id: string): Pick<Card, "id" | "project" | "kind" | "title"> | undefined;
   /** a live session owns this pull request, so it hears the news itself */
   ownedLive?(prKey: string): boolean;
 }
@@ -123,6 +124,11 @@ export function alertFor(ev: PwEvent, state: AlertContext): Alert | undefined {
     const c = ev.card;
     if (c.kind === "todo") return undefined;
     return { title: `${c.project} · ${KIND_WORD[c.kind]}`, body: c.title, card: c.id };
+  }
+  if (ev.type === "card.again") {
+    const c = state.card?.(ev.card);
+    if (!c || c.kind === "todo") return undefined;
+    return { title: `${c.project} · ${KIND_WORD[c.kind]}, again`, body: `${c.title}\n${ev.text}`, card: c.id };
   }
   if (ev.type === "pr.change" && PR_ALERTS[ev.change]) {
     if (ev.late || state.ownedLive?.(ev.pr.key)) return undefined;

@@ -5,7 +5,7 @@ import { inboxViews, issueViews, newsViews, prViews, keyOf, parsePrRef, readCach
 import { endedSessions, leadOf, linkPr, listeners, readState } from "./ops.js";
 import { knownRepos, projectRepo } from "./repos.js";
 import { collectRuns } from "./runs.js";
-import type { State } from "./state.js";
+import { cardFiles, type State } from "./state.js";
 import { deviceName, eventFiles, sharedDir } from "./store.js";
 import { syncedHere } from "./sync.js";
 import { SCHEMA_VERSION, type Card, type Run, type Snapshot } from "./types.js";
@@ -44,7 +44,7 @@ export function snapshot(opts: { sinceHours?: number; project?: string; closed?:
     .map((c) => (c.status !== "closed" && c.session && ended(c.session) ? { ...c, ownerEnded: true } : c))
     .map((c) => (c.status !== "closed" && (!c.session || c.ownerEnded) ? route(c) : c))
     .map((c) => {
-      const missing = notHere([...(c.attach ?? []), ...(c.open ?? [])]);
+      const missing = notHere(cardFiles(c));
       if (!missing.length) return c;
       const away = c.dev && c.dev !== me ? missing.filter((f) => !synced(f)) : [];
       return away.length ? { ...c, missing, away } : { ...c, missing };
@@ -121,7 +121,7 @@ function quietAnsweredAsks(runs: Run[], cards: Card[]): void {
     // a permission prompt holds the session whatever cards it has open
     if (!r.asks || r.asks.via === "permission") continue;
     const turn = r.lastPromptAt ?? "";
-    if (cards.some((c) => c.status !== "closed" && c.session && r.id.startsWith(c.session) && c.openedAt >= turn)) r.asks = undefined;
+    if (cards.some((c) => c.status !== "closed" && c.session && r.id.startsWith(c.session) && (c.againAt ?? c.openedAt) >= turn)) r.asks = undefined;
   }
 }
 

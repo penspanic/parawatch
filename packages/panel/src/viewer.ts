@@ -9,7 +9,7 @@
  */
 
 import { rest } from "./motion";
-import { openCompare, type Compare, type CompareMode, type Moment } from "./compare";
+import { momentIn, openCompare, type Compare, type CompareMode, type Moment } from "./compare";
 
 export interface ViewerItem {
   file: string;
@@ -183,8 +183,8 @@ export function openViewer(doc: Document, items: ViewerItem[], start: number, ho
     leaving = [];
   };
 
-  /** where the videos are now, to carry to the next way of showing them */
-  const momentNow = (): Moment | undefined => (cmp ? cmp.moment() : media instanceof HTMLVideoElement ? { t: media.currentTime, playing: !media.paused } : undefined);
+  /** where the videos are now, to carry to another way of showing them; nothing once they are over */
+  const momentNow = (): Moment | undefined => (cmp ? cmp.moment() : media instanceof HTMLVideoElement && !media.ended ? { t: media.currentTime, playing: !media.paused } : undefined);
 
   /** counts what was shown, so a picture that loads late does not end the wait of a newer one */
   let turn = 0;
@@ -199,8 +199,8 @@ export function openViewer(doc: Document, items: ViewerItem[], start: number, ho
     const sameGroup = before !== undefined && before.group !== undefined && before.group === item.group && (before !== item || beforeIndex === index);
     // flipping inside a comparison keeps the zoom and the spot when the pictures are the same size
     const same = before !== item && sameGroup && !item.video && media instanceof HTMLImageElement;
-    // and a video comparison keeps the moment, and keeps playing if it was
-    const moment = sameGroup ? momentNow() : undefined;
+    // a video shown another way goes on where it was; another video starts from its beginning
+    const moment = before === item && sameGroup ? momentNow() : undefined;
     if (media instanceof HTMLVideoElement) media.pause();
     // the last thing that was really seen; one that never came up leaves nothing to keep
     const seen = [...stage.children].filter((e): e is HTMLElement => !leaving.includes(e as HTMLElement));
@@ -254,7 +254,7 @@ export function openViewer(doc: Document, items: ViewerItem[], start: number, ho
       v.controls = true;
       v.autoplay = !moment || moment.playing;
       v.setAttribute("controlslist", "nodownload noremoteplayback");
-      if (moment) v.addEventListener("loadedmetadata", () => (v.currentTime = Math.min(moment.t, v.duration || moment.t)), { once: true });
+      if (moment) v.addEventListener("loadedmetadata", () => (v.currentTime = momentIn(moment.t, v.duration)), { once: true });
       v.src = item.src;
       media = v;
     } else {

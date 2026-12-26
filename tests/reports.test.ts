@@ -4,7 +4,7 @@ import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { callingSubagent, claudeCode, createdPrUrl, readClaudeTail, runsGhPrCreate } from "../src/adapters/claudeCode.js";
 import { ghCandidates, ghCommand, githubFailing, readCache, resetGithubProcess, syncGithub, type GhRunner } from "../src/core/github.js";
-import { answerCard, commentCard, linkPr, openCard, readState } from "../src/core/ops.js";
+import { againCard, answerCard, commentCard, linkPr, openCard, readState } from "../src/core/ops.js";
 import { applyPrompts, readPrompt, recordPrompt } from "../src/core/prompts.js";
 import { snapshot } from "../src/core/snapshot.js";
 import { fold } from "../src/core/state.js";
@@ -148,16 +148,14 @@ describe("a subagent that handed its report back", () => {
 });
 
 describe("an answer without a choice", () => {
-  it("goes back to the human once the agent replies", () => {
+  it("is the agent's until it puts the card back; a note does not", () => {
     const c = openCard({ kind: "decide", project: "api", title: "Merge it?", options: ["Do it", "Don't"] });
     answerCard(c.id, { comment: "what does it change?" });
+    commentCard(c.id, "Looking.", "agent");
     expect(readState().cards.get(c.id)!.status).toBe("answered");
-    commentCard(c.id, "It drops the old flag. Please choose.", "agent");
-    expect(readState().cards.get(c.id)!.status).toBe("open");
+    againCard(c.id, "It drops the old flag. Please choose.");
+    expect(readState().cards.get(c.id)).toMatchObject({ status: "open", options: ["Do it", "Don't"], answers: [] });
     answerCard(c.id, { choice: 1 });
-    expect(readState().cards.get(c.id)!.status).toBe("answered");
-    // after a real choice, the agent's comment does not reopen it
-    commentCard(c.id, "Merging.", "agent");
     expect(readState().cards.get(c.id)!.status).toBe("answered");
   });
 

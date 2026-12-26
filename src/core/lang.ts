@@ -32,6 +32,10 @@ export interface Words {
   said: string;
   attached: string;
   comment: string;
+  /** after an answer in words on a card with choices: how to ask again on the same card */
+  again: (card: string) => string;
+  /** an answer to a round the card has moved on from */
+  earlier: (round: number) => string;
   dismissed: string;
   /** "N answer(s) on cards and M pull request update(s)" */
   counts: (cards: number, prs: number) => string;
@@ -70,11 +74,13 @@ const EN: Words = {
   said: "said",
   attached: "attached",
   comment: "comment",
+  again: (card) => `no choice made; when you have what they asked for, show it on the same card: parawatch again ${card} "<what is new>" --attach <file>`,
+  earlier: (round) => `this answers round ${round}, not the card as it is now`,
   dismissed: "dismissed by the human: no longer needed, do not act on it",
   counts: (cards, prs) => [cards ? `${cards} answer(s) on cards` : "", prs ? `${prs} pull request update(s)` : ""].filter(Boolean).join(" and "),
   afterTurn: (counts) => `Parawatch: ${counts} for this session, which arrived after your turn ended.`,
   pending: (counts, project) => `Parawatch: ${counts} ${project ? `for ${project} ` : ""}that you have not handled yet.`,
-  actClose: "Act on them, then `parawatch close <card>`.",
+  actClose: "Act on them, then `parawatch close <card>`, or `parawatch again <card> \"<what is new>\"` when the human has to look again.",
   act: "Act on them.",
   codexWake: "parawatch: news for this session (the Parawatch app passes it on, as no `parawatch wait` is running):",
 };
@@ -104,11 +110,13 @@ const KO: Words = {
   said: "남긴 말",
   attached: "첨부",
   comment: "댓글",
+  again: (card) => `아직 고르지 않음. 말한 것이 준비되면 같은 카드로 다시 보여 주세요: parawatch again ${card} "<새로운 점>" --attach <파일>`,
+  earlier: (round) => `${round}회차에 대한 답이며 지금 카드에 대한 답이 아님`,
   dismissed: "사람이 닫음: 더 필요 없으니 이 일은 하지 마세요",
   counts: (cards, prs) => [cards ? `카드 답 ${cards}건` : "", prs ? `PR 소식 ${prs}건` : ""].filter(Boolean).join(", "),
   afterTurn: (counts) => `Parawatch: 턴이 끝난 뒤 이 세션에 ${counts}이 왔습니다.`,
   pending: (counts, project) => `Parawatch: ${project ? `${project} 에 ` : ""}아직 처리하지 않은 ${counts}이 있습니다.`,
-  actClose: "처리한 뒤 `parawatch close <card>` 로 카드를 닫으세요.",
+  actClose: "처리한 뒤 `parawatch close <card>` 로 카드를 닫으세요. 사람이 다시 봐야 하면 `parawatch again <card> \"<새로운 점>\"` 으로 다시 올리세요.",
   act: "처리하세요.",
   codexWake: "parawatch: 이 세션에 온 소식입니다(`parawatch wait` 가 돌고 있지 않아 Parawatch 앱이 전합니다):",
 };

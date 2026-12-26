@@ -30,11 +30,25 @@ One question per card. Pick the kind by what the human has to do:
 
 ## Approvals
 
-- **`--action` is the exact command, one line if possible.** Steps and reasons go in the body, and `--preview` is the file with the text it sends (the human can open that file from the card). Change `--action`, `--preview` or `--attach` with `parawatch edit` while the card is unanswered; once answered, close it and open a new one.
+- **`--action` is the exact command, one line if possible.** Steps and reasons go in the body, and `--preview` is the file with the text it sends (the human can open that file from the card). Change `--action`, `--preview` or `--attach` with `parawatch edit` while the card is unanswered; once answered, put it back with `parawatch again <card> "<what changed>" --action "<the new command>"`, which asks for a new yes.
 - **An approval shows exactly what runs.** With `--action` the human sees the command and the preview and answers Do it or Don't, without opening your session. Run exactly that on yes; say in the close note that you ran it.
+
+## Asking again on the same card
+
+When an answer sends you back to work and the human has to see the result, put the card back instead of opening another:
+
+```
+parawatch again c12 "The ears are gone and the pose is final" --attach "Front=/abs/front.png" --attach "Far=/abs/far.png" -o "Use it" -o "Not yet"
+parawatch again c12 "Only configs older than 1.3 stop loading"
+```
+
+- **The news is one or two lines on what changed since their answer.** They read it first, right under what they said.
+- **Give only what is new.** Title, body, choices and attachments you leave out stay as they were; `--attach` replaces all the pictures. New choices drop the old recommendation, so pass `-r` again if you have a view.
+- **The earlier round stays on the card**, folded: its pictures, choices and answers. An earlier choice never counts for the new round.
+- **A closed card does not come back.** Open a new one.
 
 ## What not to do
 
 - **Never leave a question only in your reply.** If your turn ends needing the human, the question goes on a card. Parawatch flags questions it finds at the end of a turn as "asked in chat, no card", but that is a guess and easy to miss.
 - Do not open a card for something you can decide yourself, or that the project's own rules already settle.
-- Never answer a card yourself: `answer` is the human's. To add information without waking anyone: `parawatch comment <card> "<text>"`.
+- Never answer a card yourself: `answer` is the human's. A note on how far you are: `parawatch comment <card> "<text>"`; it does not ask the human anything.

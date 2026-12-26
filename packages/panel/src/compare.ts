@@ -52,6 +52,11 @@ export interface Compare {
 
 // ---- the clock: what a following video does to stay with the leading one
 
+/** The moment `t` of one video in another: the same, or the start when that one is over by then. */
+export function momentIn(t: number, duration: number): number {
+  return Number.isFinite(t) && !(t >= duration) ? t : 0;
+}
+
 export interface Follower {
   t: number;
   duration: number;
@@ -542,7 +547,7 @@ export function openCompare(stage: HTMLElement, items: CompareItem[], mode: Comp
         c.pause();
         c.seek(c.lead.currentTime + n * c.frame);
       },
-      moment: () => (c.lead ? { t: c.lead.currentTime, playing: c.playing } : start),
+      moment: () => (!c.lead ? start : c.lead.ended ? undefined : { t: c.lead.currentTime, playing: c.playing }),
       stop() {
         stopped = true;
         doc.removeEventListener("visibilitychange", shown);
@@ -571,7 +576,7 @@ export function openCompare(stage: HTMLElement, items: CompareItem[], mode: Comp
         });
         lead.addEventListener("seeked", () => sync());
         watchFrames(lead);
-        c.seek(start?.t ?? 0);
+        c.seek(momentIn(start?.t ?? 0, lead.duration));
         if (start?.playing ?? true) c.play();
         else paint();
       },

@@ -78,12 +78,14 @@ The output looks like `[project] c4 "Ship the top-box ending?" chose 2 (Top box)
 
 1. Act on it. Read attached files; they are the human's evidence.
 2. If the answer is a lasting decision, record it where the project keeps decisions (a design doc, an ADR), not only in the card.
-3. Close the card with what you did: `parawatch close c4 -n "Top box shipped in #212"`.
+3. End your turn on the card, one way or the other:
+   - Handled: close it with what you did, `parawatch close c4 -n "Top box shipped in #212"`.
+   - The human has to look again (they asked for a change, asked you something back, or answered in words without choosing): do the work, then put the same card back with `parawatch again c4 "The ears are gone; the pose is final" --attach "Front=/abs/front.png" -o "Use it" -o "Not yet"`. What you do not give stays as it was. Do not open a second card for the same question.
 4. If more cards are open, or a linked pull request is not merged yet, arm the wait again.
 
 A card can also come back as `[project] c4 "…" dismissed by the human: no longer needed, do not act on it`. The human closed it without answering. Drop that step, do not open the card again, and go on with the rest of the work.
 
-To add information to a card without waking anyone, use `parawatch comment <card> "<text>"`. Never answer a card yourself: `answer` is the human's.
+An answered card is out of the human's inbox and counts as yours until you close it or put it back. If the work takes a while, say so with `parawatch comment <card> "<text>"`: the note shows on the card, but the human is not asked again and nothing comes back to them by it. A card you leave without a word for a day, or leave open when you finish, returns to them as left by the agent. Never answer a card yourself: `answer` is the human's.
 
 ## 5. Long jobs that leave no agent log
 

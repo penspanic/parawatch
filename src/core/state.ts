@@ -66,6 +66,27 @@ function mapAll(xs: string[] | undefined, map: PathMap | undefined, from: string
   return xs && map ? xs.map((x) => map(x, from)) : xs;
 }
 
+/** Change fields of a card as an event says; null clears one. */
+function change(c: Card, set: { [k: string]: unknown }, from: string | undefined, map: PathMap | undefined): void {
+  const target = c as unknown as Record<string, unknown>;
+  for (const [k, v] of Object.entries(set)) {
+    if (v === null || v === undefined) delete target[k];
+    else if (k === "attach" || k === "open") target[k] = mapAll(v as string[], map, from);
+    else if (k === "previewFile") c.previewFile = mapAll([v as string], map, from)?.[0];
+    else target[k] = v;
+  }
+}
+
+/** Every answer on a card with the choices it was given for, oldest round first. */
+export function allAnswers(c: Card): { a: Answer; options?: string[]; round: number }[] {
+  return [...(c.rounds ?? []), c].flatMap((r, i) => r.answers.map((a) => ({ a, options: r.options, round: i + 1 })));
+}
+
+/** Every file a card carries for the human to look at, earlier rounds included. */
+export function cardFiles(c: Card): string[] {
+  return [...new Set([c, ...(c.rounds ?? [])].flatMap((r) => [...(r.attach ?? []), ...(r.open ?? [])]))];
+}
+
 /** Rebuild current state from the event log. `map` makes other machines' paths local. */
 export function fold(events: PwEvent[], map?: PathMap): State {
   const s: State = { projects: new Map(), langs: new Map(), cards: new Map(), runs: new Map(), claims: [], hidden: new Map(), prLinks: new Map(), unlinked: new Set(), aside: new Map(), ignoredPrs: new Map(), seenPrs: new Map(), readThreads: new Map(), news: [], deploys: new Map(), lastSeq: 0 };
@@ -97,7 +118,14 @@ export function fold(events: PwEvent[], map?: PathMap): State {
         const a: Answer = { seq: ev.seq, at: ev.ts, by: ev.by, choice: ev.choice, comment: ev.comment, attach: mapAll(ev.attach, map, ev.dev) };
         if (ev.v >= 2 && ev.dev) a.dev = ev.dev;
         // written on another machine before that machine saw an earlier answer: the earlier one stands
-        if (typeof ev.seen === "number" && ev.seen < c.answers.length) a.late = true;
+        const past = c.rounds ?? [];
+        if (typeof ev.seen === "number" && ev.seen < c.answers.length + past.reduce((n, r) => n + r.answers.length, 0)) a.late = true;
+        // written before that machine saw the card come back: it is about the round shown there
+        const round = past[(ev.round ?? 1) - 1];
+        if (round) {
+          round.answers.push(a);
+          break;
+        }
         c.answers.push(a);
         if (c.status === "open") c.status = "answered";
         break;
@@ -106,20 +134,30 @@ export function fold(events: PwEvent[], map?: PathMap): State {
         const c = s.cards.get(ev.card);
         if (!c) break;
         c.comments.push({ seq: ev.seq, at: ev.ts, by: ev.by, text: ev.text });
-        // The human wrote without choosing and the agent replied: the choice is still the human's to make
-        if (ev.by !== "human" && c.status === "answered" && c.options?.length && !c.answers.some((a) => a.choice !== undefined && !a.late)) c.status = "open";
+        break;
+      }
+      case "card.again": {
+        const c = s.cards.get(ev.card);
+        // closed or dismissed meanwhile, on another machine: that stands
+        if (!c || c.status === "closed") break;
+        const { title, body, options, recommend, attach, media, open, look, action, preview, previewFile } = c;
+        (c.rounds ??= []).push({ title, body, options, recommend, attach, media, open, look, action, preview, previewFile, at: c.againAt ?? c.openedAt, answers: c.answers, comments: c.comments });
+        c.answers = [];
+        c.comments = [{ seq: ev.seq, at: ev.ts, by: ev.by, text: ev.text }];
+        change(c, ev.set, ev.dev, map);
+        delete c.changedAt;
+        if (ev.session) {
+          c.session = ev.session;
+          c.from = ev.from;
+        }
+        c.againAt = ev.ts;
+        c.status = "open";
         break;
       }
       case "card.edit": {
         const c = s.cards.get(ev.card);
         if (!c) break;
-        const target = c as unknown as Record<string, unknown>;
-        for (const [k, v] of Object.entries(ev.set)) {
-          if (v === null || v === undefined) delete target[k];
-          else if (k === "attach") c.attach = mapAll(ev.set.attach, map, ev.dev);
-          else if (k === "previewFile") c.previewFile = mapAll([ev.set.previewFile as string], map, ev.dev)?.[0];
-          else target[k] = v;
-        }
+        change(c, ev.set, ev.dev, map);
         if ("action" in ev.set || "preview" in ev.set) c.changedAt = ev.ts;
         break;
       }

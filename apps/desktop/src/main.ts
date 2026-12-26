@@ -15,6 +15,7 @@ import { followEvents } from "../../../src/core/follow.js";
 import { markThreadRead, syncGithub } from "../../../src/core/github.js";
 import { desktopPidPath } from "../../../src/core/integrate.js";
 import { allowedSite, siteForPr } from "../../../src/core/sites.js";
+import { allAnswers, cardFiles } from "../../../src/core/state.js";
 import { snapshot as takeSnapshot } from "../../../src/core/snapshot.js";
 import { appendEvent, attachmentsDir, deviceName, homeDir, keepAttachment, sharedDir } from "../../../src/core/store.js";
 import { asksFor, decideDeploy } from "../../../src/core/deploys.js";
@@ -262,6 +263,7 @@ function onEvent(ev: PwEvent): void {
   const alert = settings.notify && !echo
     ? alertFor(ev, {
         runTitle: (id) => readState().runs.get(id)?.title,
+        card: (id) => readState().cards.get(id),
         ownedLive: (key) => {
           const state = readState();
           const session = state.prLinks.get(key)?.session;
@@ -869,8 +871,8 @@ function createWindow(): void {
 function allowedMedia(): Set<string> {
   const out = new Set<string>();
   for (const c of latest?.cards ?? []) {
-    for (const a of c.attach ?? []) out.add(path.resolve(a));
-    for (const ans of c.answers) for (const a of ans.attach ?? []) out.add(path.resolve(a));
+    for (const a of cardFiles(c)) out.add(path.resolve(a));
+    for (const { a: ans } of allAnswers(c)) for (const a of ans.attach ?? []) out.add(path.resolve(a));
   }
   return out;
 }
