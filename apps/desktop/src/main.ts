@@ -6,7 +6,7 @@
 import { execFile, execFileSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
-import { app, autoUpdater as squirrel, BrowserWindow, clipboard, dialog, ipcMain, Menu, nativeImage, nativeTheme, Notification, protocol, shell, systemPreferences, Tray } from "electron";
+import { app, autoUpdater as squirrel, BrowserWindow, clipboard, ClipboardItem, dialog, ipcMain, Menu, nativeImage, nativeTheme, Notification, protocol, shell, systemPreferences, Tray } from "electron";
 import { readClient, recordClient, versionSkew } from "../../../src/core/clients.js";
 import { answerCard, dismissCard, endedSessions, hideRun, holdListeners, makeLead, readState, releaseListeners, ignorePr, markPrsSeen, setIssueAside, UserError } from "../../../src/core/ops.js";
 import { CodexWaker, thisMachine } from "../../../src/core/codexWake.js";
@@ -884,7 +884,7 @@ const URL_RE = /^[a-z][a-z0-9+.-]*:\/\//i;
  * The menu for a file, app or URL a card carries, like the one Finder shows: open, Quick Look,
  * show in Finder, copy the path, share. A card's files are on this machine, so there is no download.
  */
-function targetMenu(target: string): Menu {
+function targetMenu(target: string, copy?: { label: string; click: () => void }): Menu {
   const mac = process.platform === "darwin";
   if (URL_RE.test(target)) {
     return Menu.buildFromTemplate([
@@ -897,6 +897,7 @@ function targetMenu(target: string): Menu {
   const there = fs.existsSync(file);
   const show = mac ? "Show in Finder" : process.platform === "win32" ? "Show in File Explorer" : "Show in Folder";
   return Menu.buildFromTemplate([
+    ...(copy ? [copy, { type: "separator" as const }] : []),
     { label: there ? "Open" : "File not found", enabled: there, click: () => void shell.openPath(file) },
     ...(mac ? [{ label: "Quick Look", enabled: there, click: () => win?.previewFile(file) }] : []),
     { label: show, enabled: there, click: () => shell.showItemInFolder(file) },
@@ -990,13 +991,26 @@ function registerIpc(): void {
       if (err) throw new Error(err);
     }
   });
-  ipcMain.handle("pw:target-menu", (e, target: string) => {
+  // answers whether the human picked `copy`, which the page does itself
+  ipcMain.handle("pw:target-menu", (e, target: string, copy?: string) => {
     const owner = BrowserWindow.fromWebContents(e.sender);
-    if (!owner) return;
-    // keep the menu alive while it is open; a menu only the popup refers to can be collected
-    shownMenu = targetMenu(target);
-    shownMenu.popup({ window: owner, callback: () => (shownMenu = undefined) });
+    if (!owner) return false;
+    return new Promise<boolean>((resolve) => {
+      // keep the menu alive while it is open; a menu only the popup refers to can be collected
+      shownMenu = targetMenu(target, copy ? { label: copy, click: () => resolve(true) } : undefined);
+      const menu = shownMenu;
+      menu.popup({
+        window: owner,
+        callback: () => {
+          if (shownMenu === menu) shownMenu = undefined;
+          // the menu may say it closed before it says what was picked
+          setTimeout(() => resolve(false), 500);
+        },
+      });
+    });
   });
+  ipcMain.handle("pw:copy-image", (_e, png: ArrayBuffer) =>
+    clipboard.write([new ClipboardItem({ "image/png": new Blob([png], { type: "image/png" }) })]));
   ipcMain.handle("pw:site-icon", async (_e, site: unknown) => {
     if (!settings.serviceIcons) return undefined;
     // only the fixed sites and the hosts of pull requests the store lists
@@ -1048,7 +1062,7 @@ if (process.env.PARAWATCH_DESKTOP_DATA) app.setPath("userData", path.resolve(pro
 process.on("uncaughtException", (err) => logger.error("uncaught:", err));
 process.on("unhandledRejection", (err) => logger.error("unhandled rejection:", err));
 
-protocol.registerSchemesAsPrivileged([{ scheme: MEDIA_SCHEME, privileges: { standard: true, secure: true, supportFetchAPI: true, stream: true } }]);
+protocol.registerSchemesAsPrivileged([{ scheme: MEDIA_SCHEME, privileges: { standard: true, secure: true, supportFetchAPI: true, stream: true, corsEnabled: true } }]);
 
 if (!app.requestSingleInstanceLock()) {
   app.quit();

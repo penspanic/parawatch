@@ -60,7 +60,9 @@ const backend: Backend = {
   droppedPath: (file: File) => api.droppedPath(file),
   keepDropped: (file: string) => call(api.keepDropped(file) as Promise<string>),
   siteIcon: (site: string) => call(api.siteIcon(site)).catch(() => undefined),
-  targetMenu: (target: string) => void call(api.targetMenu(target)).catch((err) => toast(plain(err).message)),
+  targetMenu: (target: string, copy?: { label: string; run: () => void }) =>
+    void call(api.targetMenu(target, copy?.label)).then((picked) => picked && copy?.run()).catch((err) => toast(plain(err).message)),
+  copyImage: (png: ArrayBuffer) => call(api.copyImage(png)),
   chat: {
     open: (run: string) => call(api.chatOpen(run)),
     close: (run: string) => void api.chatClose(run).catch(() => {}),

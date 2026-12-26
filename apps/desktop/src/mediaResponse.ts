@@ -68,7 +68,7 @@ export async function mediaResponse(file: string, range: string | null | undefin
   const end = r?.end ?? size - 1;
   const length = size ? end - start + 1 : 0;
   const body = length ? (Readable.toWeb(fs.createReadStream(file, { start, end })) as ReadableStream<Uint8Array>) : null;
-  const headers: Record<string, string> = { "Content-Type": type, "Content-Length": String(length), "Accept-Ranges": "bytes" };
+  const headers: Record<string, string> = { "Content-Type": type, "Content-Length": String(length), "Accept-Ranges": "bytes", "Access-Control-Allow-Origin": "*" };
   if (r) headers["Content-Range"] = `bytes ${start}-${end}/${size}`;
   return new Response(body, { status: r ? 206 : 200, headers });
 }

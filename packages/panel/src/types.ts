@@ -54,7 +54,9 @@ export interface Backend {
   /** Copy a dropped file where every machine can open it and return the copy's path. Hosts without it attach the original. */
   keepDropped?(file: string): Promise<string>;
   /** The system's menu for a file, app or URL the card carries (open, show in Finder, copy path). */
-  targetMenu?(target: string): void;
+  targetMenu?(target: string, copy?: { label: string; run: () => void }): void;
+  /** Put a PNG on the clipboard. Hosts without it do not offer to copy pictures. */
+  copyImage?(png: ArrayBuffer): Promise<void>;
   /** The site's own icon (its favicon) as a URL the panel can put in <img>, if the host fetches them. */
   siteIcon?(site: string): Promise<string | undefined>;
   /** Codex conversations: read one and send it messages. Hosts that cannot run codex leave it out. */

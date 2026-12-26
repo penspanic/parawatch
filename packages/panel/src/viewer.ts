@@ -9,6 +9,7 @@
  */
 
 import { rest } from "./motion";
+import { gridShot, overlap, type Shot } from "./shot";
 import { momentIn, openCompare, type Compare, type CompareMode, type Moment } from "./compare";
 
 export interface ViewerItem {
@@ -56,6 +57,8 @@ export interface ViewerHost {
   icon(el: HTMLElement, name: string): void;
   /** opens the file in the program the system picks */
   openExternal(file: string): void;
+  /** the menu for a file (right click), with what is shown now to copy */
+  menu?(e: MouseEvent, file: string, shot: Shot | undefined): void;
 }
 
 const MAX_SCALE = 8;
@@ -186,6 +189,8 @@ export function openViewer(doc: Document, items: ViewerItem[], start: number, ho
   /** where the videos are now, to carry to another way of showing them; nothing once they are over */
   const momentNow = (): Moment | undefined => (cmp ? cmp.moment() : media instanceof HTMLVideoElement && !media.ended ? { t: media.currentTime, playing: !media.paused } : undefined);
 
+  const nameOf = (x: ViewerItem) => (x.caption ? `${x.option ? `${x.option} · ` : ""}${x.caption}` : basename(x.file));
+
   /** counts what was shown, so a picture that loads late does not end the wait of a newer one */
   let turn = 0;
   const show = (i: number) => {
@@ -279,7 +284,6 @@ export function openViewer(doc: Document, items: ViewerItem[], start: number, ho
       img.src = item.src;
       media = img;
     }
-    const nameOf = (x: ViewerItem) => (x.caption ? `${x.option ? `${x.option} · ` : ""}${x.caption}` : basename(x.file));
     if (all) {
       // each picture carries its own name; the line under them says where the comparison sits
       const first = members[0]! + 1;
@@ -366,6 +370,22 @@ export function openViewer(doc: Document, items: ViewerItem[], start: number, ho
     const r = stage.getBoundingClientRect();
     if (scale > fit * 1.001) toFit();
     else zoomTo(fit < 1 ? 1 : 2, e.clientX - r.left, e.clientY - r.top);
+  });
+  /** the picture or the frame on screen, with its name, as it is zoomed now */
+  const shotNow = (): Shot | undefined => {
+    if (cmp) return cmp.shot();
+    const item = items[index]!;
+    const video = media instanceof HTMLVideoElement;
+    const own = video ? { w: (media as HTMLVideoElement).videoWidth, h: (media as HTMLVideoElement).videoHeight } : { w: nw, h: nh };
+    if (!media || !own.w || !media.classList.contains("is-ready")) return undefined;
+    const r = stage.getBoundingClientRect();
+    const m = media.getBoundingClientRect();
+    const place = { x: m.left - r.left, y: m.top - r.top, w: m.width, h: m.height };
+    const label = item.caption ? nameOf(item) : undefined;
+    return gridShot([{ part: { src: item.src, video, t: video ? (media as HTMLVideoElement).currentTime : undefined, place, own, label }, seen: overlap(place, { x: 0, y: 0, w: r.width, h: r.height }) }], 1);
+  };
+  root.addEventListener("contextmenu", (e) => {
+    host.menu?.(e, cmp?.fileAt(e.clientX, e.clientY) ?? items[index]!.file, shotNow());
   });
   // wheel and trackpad pinch (which arrives as a wheel with ctrl held) zoom at the pointer
   stage.addEventListener(

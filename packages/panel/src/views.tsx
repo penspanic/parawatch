@@ -41,7 +41,7 @@ export function App({ p }: { p: Panel }): JSX.Element {
   // the list itself is the running column when that is what is looked at
   const rail = p.size === "wide" && p.view !== "running";
   return (
-    <div class={`pw-frame is-inbox${rail ? " has-rail" : ""}`}>
+    <div class={`pw-frame is-inbox${rail ? " has-rail" : ""}${rail && p.railFolded ? " is-rail-folded" : ""}`}>
       <Side p={p} />
       <div class="pw-listcol">
         <ListHead p={p} />
@@ -388,11 +388,23 @@ function Rail({ p }: { p: Panel }): JSX.Element {
   const quiet = items.filter((i) => i.tucked);
   const open = !!p.folds.get("rail:quiet");
   const groups = [...new Set(live.map((i) => i.group!))];
+  if (p.railFolded)
+    return (
+      <aside class="pw-rail is-folded">
+        <button title="Show what is running" aria-label="Show what is running" aria-expanded={false} onClick={() => p.foldRail(false)}>
+          <Icon p={p} name="panel-right-open" />
+          {live.map((i) => <span key={i.key} class={`pw-dot is-${i.tone}`} title={i.title} />)}
+        </button>
+      </aside>
+    );
   return (
     <aside class="pw-rail">
       <div class="pw-top">
         <h2>Running</h2>
         <span class="pw-mid">last hour</span>
+        <button class="pw-icon-btn" title="Fold this column" aria-label="Fold the running column" aria-expanded={true} onClick={() => p.foldRail(true)}>
+          <Icon p={p} name="panel-right-close" />
+        </button>
       </div>
       <div class="pw-rail-list">
         {live.length ? null : <p class="pw-nothing">No session is running</p>}

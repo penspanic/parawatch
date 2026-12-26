@@ -2,6 +2,12 @@
 
 ## 0.4.6 (2026-12-26)
 
+- Right click a comparison, or any picture or video of a card, to copy it as it is shown, names and all, and paste it to someone. Side by side copies all of them in one picture, the slider with its line where it is, and a video the frame it is at. The picture is drawn from the files, so it is as sharp as they are and has no buttons on it.
+- The Running column beside the inbox folds to a strip with a dot per session, and the card takes the room: its pictures grow with it. The app remembers it.
+- Fixed: right click on a comparison in a card opened the menu of its first picture, whichever was shown.
+
+## Unreleased
+
 - Going to the next video of a comparison starts it from its beginning. It started where the last one was left, so after watching one to its end the next was over at once. Side by side and the slider still play them at the same moment.
 - A card you answered is out of your inbox until its agent needs you again. It waits under "With the agent", with the agent's latest note. When the agent has what you asked for, it puts the same card back with the new `parawatch again <card> "<what is new>"`: new pictures, words or choices, a notification, and what you said last at the top. The earlier rounds stay on the card, folded.
 - An agent's comment no longer brings a card back. It used to, when you had answered in words without choosing, and the card then sat in the inbox while the agent was still working.
