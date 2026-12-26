@@ -125,6 +125,26 @@ describe("a phone on the relay", () => {
     expect(JSON.parse(fs.readFileSync(path.join(dir, "devices/phone.json"), "utf8"))).toMatchObject({ name: "phone", platform: "web" });
   });
 
+  it("answers the round of a card it shows, and opens the pictures of the rounds before", async () => {
+    const { c, dir, mac } = await folder();
+    const at = (n: number) => new Date(Date.now() + n * 1000).toISOString();
+    const more = [
+      { v: 2, seq: 3, ts: at(1), type: "card.answer", card: "mac-c1", by: "human", comment: "smaller" },
+      { v: 2, seq: 4, ts: at(2), type: "card.again", card: "mac-c1", by: "agent", text: "Smaller now", set: { options: ["Use it", "Not yet"], attach: null } },
+    ];
+    fs.appendFileSync(path.join(dir, "events/mac.jsonl"), more.map((e) => JSON.stringify(e)).join("\n") + "\n");
+    await mac.once();
+    const phone = new Space({ config: c, device: "phone", version: "test", store: memoryStore() });
+    await phone.start();
+    const card = phone.snapshot().cards.find((x) => x.id === "mac-c1")!;
+    expect(card).toMatchObject({ status: "open", options: ["Use it", "Not yet"], rounds: [{ options: ["Yes", "No"] }] });
+    const backend = phoneBackend(phone, () => {}, () => {});
+    expect(await backend.mediaUrl(card.rounds![0]!.attach![0]!)).toBeTruthy();
+    await backend.answer("mac-c1", { choice: 1 });
+    await mac.once();
+    expect(parseEventLines(fs.readFileSync(path.join(dir, "events/phone.jsonl"), "utf8"), "phone").at(-1)).toMatchObject({ type: "card.answer", choice: 1, seen: 1, round: 2 });
+  });
+
   it("follows what changes on a machine, and opens again from what it kept", async () => {
     const { c, dir, mac } = await folder();
     const store = memoryStore();

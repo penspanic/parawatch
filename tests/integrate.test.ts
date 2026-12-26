@@ -5,6 +5,7 @@ import { beforeEach, describe, expect, it } from "vitest";
 import { BEGIN, END, hookContext, newsText, writeInstructions } from "../src/core/integrate.js";
 import { addProject, answerCard, claimSession, openCard, readInbox, readState, setProjectLang } from "../src/core/ops.js";
 import { freshHome } from "./helpers.js";
+import { words } from "../src/core/lang.js";
 
 beforeEach(() => {
   freshHome();
@@ -78,7 +79,7 @@ describe("the text hooks give a session", () => {
     expect(newsText(items, "afterTurn", readState(), "game").split("\n")).toEqual([
       "Parawatch: 턴이 끝난 뒤 이 세션에 카드 답 1건이 왔습니다.",
       '[game] c1 "Ship it?" 1번 고름 (Yes)',
-      "처리한 뒤 `parawatch close <card>` 로 카드를 닫으세요.",
+      words("ko").actClose,
     ]);
   });
 });

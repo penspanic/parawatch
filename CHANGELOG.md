@@ -3,6 +3,10 @@
 ## Unreleased
 
 - Going to the next video of a comparison starts it from its beginning. It started where the last one was left, so after watching one to its end the next was over at once. Side by side and the slider still play them at the same moment.
+- A card you answered is out of your inbox until its agent needs you again. It waits under "With the agent", with the agent's latest note. When the agent has what you asked for, it puts the same card back with the new `parawatch again <card> "<what is new>"`: new pictures, words or choices, a notification, and what you said last at the top. The earlier rounds stay on the card, folded.
+- An agent's comment no longer brings a card back. It used to, when you had answered in words without choosing, and the card then sat in the inbox while the agent was still working.
+- A card its agent left without closing it or putting it back returns to the inbox under "Left by the agent", out of the badge. The ones from more than a week ago are folded.
+- Every machine and the phone need this version to see a card put back.
 
 ## 0.4.5 (2026-12-26)
 

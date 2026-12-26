@@ -174,12 +174,13 @@ function desktopAppRunning(): boolean {
   }
 }
 
-export function notify(card: Card): void {
+/** `news`: what is new on a card an agent put back in front of the human. */
+export function notify(card: Card, news?: string): void {
   if (process.env.PARAWATCH_NOTIFY === "0") return;
   if (card.kind === "todo") return; // a to-do waits in the panel
   if (desktopAppRunning()) return; // the app notifies, with its own badge
   const title = `parawatch · ${card.project}`;
-  const body = `${card.kind === "decide" ? "Decide" : card.kind === "try" ? "Try" : "Blocked"}: ${card.title}`;
+  const body = `${card.kind === "decide" ? "Decide" : card.kind === "try" ? "Try" : "Blocked"}${news ? ", again" : ""}: ${card.title}${news ? `. ${news}` : ""}`;
   try {
     if (process.platform === "darwin") {
       const esc = (s: string) => s.replace(/\\/g, "\\\\").replace(/"/g, '\\"');

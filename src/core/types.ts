@@ -54,6 +54,17 @@ export interface Comment {
   text: string;
 }
 
+/** What a card shows the human; `parawatch again` may change it. */
+export type CardContent = Pick<Card, "title" | "body" | "options" | "recommend" | "attach" | "media" | "open" | "look" | "action" | "preview" | "previewFile">;
+
+/** An earlier round of a card: what it showed, and what was said on it. */
+export interface CardRound extends CardContent {
+  /** when the human got it */
+  at: string;
+  answers: Answer[];
+  comments: Comment[];
+}
+
 export interface Card {
   id: string;
   kind: CardKind;
@@ -77,9 +88,15 @@ export interface Card {
   openedAt: string;
   /** the machine the card was opened on (shared folders only) */
   dev?: string;
+  /** open: the human's turn. answered: the agent's, until it closes the card or puts it back */
   status: CardStatus;
+  /** what was said on the card as it is now; earlier rounds hold their own */
   answers: Answer[];
   comments: Comment[];
+  /** what the card was before the agent put it back in front of the human, oldest first */
+  rounds?: CardRound[];
+  /** when it was last put back (filled from the event time) */
+  againAt?: string;
   closedAt?: string;
   closeNote?: string;
   /** the human closed it without answering ("dismissed"); the agent that asked is told */
@@ -129,6 +146,9 @@ export interface Card {
 
 /** Fields `parawatch edit` may change on a card. */
 export type CardEdit = Partial<Pick<Card, "kind" | "title" | "body" | "task" | "from" | "session" | "since">>;
+
+/** Changed fields of a card's content; null clears one (it survives JSON, undefined does not). */
+export type CardContentEdit = { [K in keyof Required<CardContent>]?: CardContent[K] | null };
 
 /** What `edit` may change on a card nobody has answered yet: the approval text and the attachments. */
 export interface CardEditInput extends CardEdit {
@@ -299,9 +319,18 @@ export type EventBody =
   /** the language parawatch writes to agents in for the project (see core/lang.ts) */
   | { type: "project.lang"; name: string; lang: string }
   | { type: "card.open"; card: Omit<Card, "status" | "answers" | "comments" | "openedAt"> }
-  /** `seen`: how many answers the card had where it was written (shared folders only) */
-  | { type: "card.answer"; card: string; by: string; choice?: number; comment?: string; attach?: string[]; seen?: number }
+  /**
+   * `seen`: how many answers the card had where it was written (shared folders only). `round`: the
+   * round it answers when not the first, so it never counts for a round the human had not seen
+   */
+  | { type: "card.answer"; card: string; by: string; choice?: number; comment?: string; attach?: string[]; seen?: number; round?: number }
+  /** a note; whose turn the card is stays as it was */
   | { type: "card.comment"; card: string; by: string; text: string }
+  /**
+   * the agent puts an answered card back in front of the human: a new round, with what is new in
+   * words and in `set`. The rest of the card stays. `session`: the asker from now on, when another
+   */
+  | { type: "card.again"; card: string; by: string; text: string; set: CardContentEdit; session?: string; from?: string }
   /** `dismissed`: the human closed it without an answer, and the agent that asked is told */
   | { type: "card.close"; card: string; note?: string; dismissed?: boolean }
   /** the human gave the card to another session, which is told once */

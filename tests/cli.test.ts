@@ -4,6 +4,7 @@ import os from "node:os";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { beforeEach, describe, expect, it } from "vitest";
+import { words } from "../src/core/lang.js";
 
 /**
  * The command line as an agent and the human use it: the real program in a child process, against
@@ -103,6 +104,25 @@ describe("cli: a card from question to close", () => {
   });
 });
 
+describe("cli: a card that comes back", () => {
+  const artist = "cccc3333-0003";
+
+  it("stays with the agent through a note, and comes back with again", () => {
+    ok(["claim", "-p", "demo", "--title", "Artist"], { session: artist });
+    ok(["ask", "-p", "demo", "Which look?", "-o", "Ears", "-o", "Helmet"], { session: artist });
+    ok(["answer", "c1", "-m", "no ears"]);
+    expect(pw(["comment", "c1", "On it"], { session: artist })).toMatchObject({ code: 0, err: expect.stringContaining("parawatch again c1") });
+    expect(ok(["status"])).toContain("ANSWERED, WITH THE AGENT  1");
+    expect(ok(["again", "c1", "The ears are gone", "-o", "Use it", "-o", "Not yet", "-r", "1"], { session: artist })).toContain("round 2");
+    const status = ok(["status"]);
+    expect(status).toMatch(/NEEDS YOU  1/);
+    expect(status).not.toContain("WITH THE AGENT");
+    expect(ok(["show", "c1"])).toContain("The ears are gone");
+    ok(["answer", "c1", "--choice", "1"]);
+    expect(ok(["claim", "--done", "Drawn"], { session: artist })).toContain("The human answered c1 and it is still with you.");
+  });
+});
+
 describe("cli: sessions, leads and hand-overs", () => {
   const worker = "aaaa1111-0001";
   const lead = "bbbb2222-0002";
@@ -119,7 +139,7 @@ describe("cli: sessions, leads and hand-overs", () => {
     expect(status).toContain("NO SESSION GETS THESE  1");
     expect(status).toMatch(/c2\s+decide\s+demo\s+Loose\?/);
     expect(status).toContain("pick a lead: parawatch lead demo <session>");
-    expect(status).toContain("ANSWERED, WAITING FOR THE AGENT  1");
+    expect(status).toContain("ANSWERED, WITH THE AGENT  1");
   });
 
   it("lead picks a lead and hands it what no session got, told once", () => {
@@ -221,7 +241,7 @@ describe("cli: projects and the hook", () => {
     expect(ok(["inbox", "--peek"], { session: s })).toBe('[demo] c1 "Go?" 1번 고름 (go); 남긴 말: yes\n');
     const input = JSON.stringify({ hook_event_name: "UserPromptSubmit", session_id: s, cwd });
     const ctx = JSON.parse(ok(["hook", "claude-code"], { input })).hookSpecificOutput.additionalContext;
-    expect(ctx).toBe(['Parawatch: demo 에 아직 처리하지 않은 카드 답 1건이 있습니다.', '[demo] c1 "Go?" 1번 고름 (go); 남긴 말: yes', "처리한 뒤 `parawatch close <card>` 로 카드를 닫으세요."].join("\n"));
+    expect(ctx).toBe(['Parawatch: demo 에 아직 처리하지 않은 카드 답 1건이 있습니다.', '[demo] c1 "Go?" 1번 고름 (go); 남긴 말: yes', words("ko").actClose].join("\n"));
     ok(["project", "lang", "demo", "en"]);
     ok(["answer", "c1", "--comment", "again"]);
     expect(ok(["inbox"], { session: s })).toBe('[demo] c1 "Go?" said: again\n');

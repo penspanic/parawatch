@@ -369,6 +369,52 @@ describe("the inbox", () => {
     expect($(".pw-delivery")?.textContent).toContain("next turn");
   });
 
+  it("a card with its agent waits under it, with the agent's latest note, and leaves the inbox", () => {
+    const c = card({ id: "c1", title: "Which look?", session: "s-work", status: "answered", options: ["Ears", "Helmet"], answers: [{ seq: 2, at: ago(9), by: "human", comment: "no ears" }], comments: [{ seq: 3, at: ago(5), by: "agent", text: "Drawing it now" }] });
+    mount(snapshot({ cards: [c], runs: [run({ id: "s-work", title: "Work" })] }));
+    expect(texts(".pw-list .pw-item-title")).toEqual([]);
+    open("waiting");
+    expect($(".pw-group-head")?.textContent).toContain("With the agent");
+    expect($(".pw-list .pw-item")?.textContent).toContain("Drawing it now");
+    pick("card:c1");
+    // it has answered, so it has the answer
+    expect($(".pw-delivery")).toBeNull();
+  });
+
+  it("a card put back says which round it is, starts with what was said, and folds what it was", async () => {
+    backend.mediaUrl.mockImplementation(async (f: string) => `blob:${f}`);
+    const c = card({
+      id: "c1",
+      title: "Which look?",
+      options: ["Use it", "Not yet"],
+      attach: ["/c/new.png"],
+      againAt: ago(2),
+      comments: [{ seq: 4, at: ago(2), by: "agent", text: "The ears are gone" }],
+      rounds: [{ title: "Which look?", options: ["Ears: big ones", "Helmet"], attach: ["/c/old.png"], at: ago(60), answers: [{ seq: 2, at: ago(30), by: "human", choice: 1, comment: "but smaller" }], comments: [{ seq: 3, at: ago(20), by: "agent", text: "On it" }] }],
+    });
+    mount(snapshot({ cards: [c] }));
+    expect($(".pw-round-n")?.textContent).toBe("Round 2");
+    expect($(".pw-list .pw-item")?.textContent).toContain("round 2");
+    expect($$(".pw-talk > div").map((e) => [e.className, e.textContent])).toEqual([
+      ["is-human", "1  Ears\nbut smaller"],
+      ["is-agent", "The ears are gone"],
+    ]);
+    await vi.waitFor(() => expect($$<HTMLImageElement>(".pw-media-img").map((i) => i.src)).toEqual(["blob:/c/new.png"]));
+    $(".pw-round-head")!.click();
+    await vi.waitFor(() => expect($<HTMLImageElement>(".pw-round .pw-media-img")?.src).toBe("blob:/c/old.png"));
+    expect($(".pw-round-options .is-chosen")?.textContent).toBe("Ears");
+    expect($(".pw-round .pw-talk")?.textContent).toContain("On it");
+  });
+
+  it("a card its agent left comes back to be answered again or dismissed; one from long ago is folded", () => {
+    const gone = (id: string, days: number) => card({ id, title: id, openedAt: ago((days + 1) * 1440), session: `gone-${id}`, status: "answered", options: ["Ears", "Helmet"], answers: [{ seq: 2, at: ago(days * 1440), by: "human", choice: 1 }] });
+    mount(snapshot({ cards: [gone("c1", 2), gone("c2", 20)] }));
+    expect(texts(".pw-list .pw-item-title")).toEqual(["c1"]);
+    expect($(".pw-delivery")?.textContent).toContain("The agent stopped");
+    expect(button("Dismiss")).toBeTruthy();
+    expect($(".pw-outcome")?.textContent).toContain("Ears");
+  });
+
   it("an open card no session will get says so, with a way to pick a lead", () => {
     mount(snapshot({ cards: [card({ id: "c1", title: "Loose?", unrouted: true })] }));
     expect($(".pw-lead")?.textContent).toContain("No session gets an answer");

@@ -4,11 +4,11 @@ import { UserError } from "./errors.js";
 import { buildMedia, parseAttach, type AttachSpec, type MediaFlags } from "./media.js";
 import { advance, appendEvent, appendLocked, attachmentsDir, deviceName, eventsDir, homeDir, isAfter, readCursor, readerStamp, readEvents, sharedDir, withLock, writeCursor, type Position } from "./store.js";
 import { archivedSessions } from "./desktop.js";
-import { findId, fold, nextId, sessionTitle, type State } from "./state.js";
+import { allAnswers, findId, fold, nextId, sessionTitle, type State } from "./state.js";
 import { collectRuns } from "./runs.js";
 import { projectRepo } from "./repos.js";
 import { pathMap, unsyncedFiles } from "./sync.js";
-import { CARD_KINDS, HUMAN, PR_CHANGES, type Card, type CardEditInput, type CardKind, type Claim, type Listener, type PrChange, type PrRef, type PwEvent } from "./types.js";
+import { CARD_KINDS, HUMAN, PR_CHANGES, type Card, type CardContentEdit, type CardEditInput, type CardKind, type Claim, type Listener, type PrChange, type PrRef, type PwEvent } from "./types.js";
 import { LANGS, isLang } from "./lang.js";
 
 export { UserError, sessionTitle };
@@ -248,6 +248,7 @@ export function answerCard(id: string, a: { choice?: number; comment?: string; a
     attach: absPaths(a.attach),
     // what this machine knew when answering, so a crossing answer from another machine shows
     seen: shared ? events.filter((e) => e.type === "card.answer" && e.card === id).length : undefined,
+    round: card.rounds ? card.rounds.length + 1 : undefined,
   }));
 }
 
@@ -257,32 +258,15 @@ export function commentCard(id: string, text: string, by: string): void {
   appendEvent(() => ({ type: "card.comment", card: id, by, text: text.trim() }));
 }
 
-export function editCard(id: string, set: CardEditInput & MediaFlags): Card {
-  const card = requireCard(id);
-  id = card.id;
-  const clean: Extract<PwEvent, { type: "card.edit" }>["set"] = {};
-  if (set.kind !== undefined) clean.kind = checkKind(set.kind);
-  if (set.title !== undefined) {
-    if (!set.title.trim()) throw new UserError("a card needs a title");
-    clean.title = set.title.trim();
-  }
-  // an empty value clears the field; null survives JSON where undefined would vanish
-  const cleared = null as unknown as undefined;
-  if (set.body !== undefined) clean.body = set.body.trim() || cleared;
-  if (set.task !== undefined) clean.task = set.task.trim() || cleared;
-  if (set.from !== undefined) clean.from = set.from.trim() || cleared;
-  if (set.session !== undefined) clean.session = set.session.trim() || cleared;
-  if (set.since !== undefined) clean.since = set.since.trim() ? parseWhen(set.since) : cleared;
+/** The approval text and the attachments of a change, as an event holds them; null clears a field. */
+function approvalAndFiles(card: Card, set: Pick<CardEditInput, "action" | "preview" | "attach"> & MediaFlags, options: number): Pick<CardContentEdit, "action" | "preview" | "previewFile" | "attach" | "media"> {
+  const clean: ReturnType<typeof approvalAndFiles> = {};
   const layout = set.compare !== undefined || set.optionAttach !== undefined || set.grid !== undefined;
-  const approval = set.action !== undefined || set.preview !== undefined || set.attach !== undefined || layout;
-  if (approval && card.answers.length) {
-    throw new UserError(`card ${id} was already answered; close it and open a new one (a yes must not apply to text the human did not see)`);
-  }
-  if (set.action !== undefined) clean.action = set.action.trim() || cleared;
+  if (set.action !== undefined) clean.action = set.action.trim() || null;
   if (set.preview !== undefined) {
     const pv = readPreview(set.preview);
-    clean.preview = pv?.preview ?? cleared;
-    clean.previewFile = pv?.previewFile ?? cleared;
+    clean.preview = pv?.preview ?? null;
+    clean.previewFile = pv?.previewFile ?? null;
   }
   if (set.attach !== undefined || layout) {
     // new files bring new captions; a layout flag alone keeps the files and captions there are
@@ -304,13 +288,102 @@ export function editCard(id: string, set: CardEditInput & MediaFlags): Card {
           };
     if (set.attach !== undefined) {
       requireSynced(absPaths(specs.map((x) => x.file)));
-      clean.attach = absPaths(specs.map((x) => x.file)) ?? cleared;
+      clean.attach = absPaths(specs.map((x) => x.file)) ?? null;
     }
-    clean.media = buildMedia(specs, keep, card.options?.length ?? 0) ?? cleared;
+    clean.media = buildMedia(specs, keep, options) ?? null;
   }
+  return clean;
+}
+
+export function editCard(id: string, set: CardEditInput & MediaFlags): Card {
+  const card = requireCard(id);
+  id = card.id;
+  const clean: { [k in keyof Extract<PwEvent, { type: "card.edit" }>["set"]]?: unknown } = {};
+  if (set.kind !== undefined) clean.kind = checkKind(set.kind);
+  if (set.title !== undefined) {
+    if (!set.title.trim()) throw new UserError("a card needs a title");
+    clean.title = set.title.trim();
+  }
+  // an empty value clears the field; null survives JSON where undefined would vanish
+  const cleared = null as unknown as undefined;
+  if (set.body !== undefined) clean.body = set.body.trim() || cleared;
+  if (set.task !== undefined) clean.task = set.task.trim() || cleared;
+  if (set.from !== undefined) clean.from = set.from.trim() || cleared;
+  if (set.session !== undefined) clean.session = set.session.trim() || cleared;
+  if (set.since !== undefined) clean.since = set.since.trim() ? parseWhen(set.since) : cleared;
+  const layout = set.compare !== undefined || set.optionAttach !== undefined || set.grid !== undefined;
+  const approval = set.action !== undefined || set.preview !== undefined || set.attach !== undefined || layout;
+  if (approval && card.answers.length) {
+    throw new UserError(`card ${id} was already answered; put it back in front of the human with the change: parawatch again ${id} "<what is new>" (a yes must not apply to text they did not see)`);
+  }
+  Object.assign(clean, approvalAndFiles(card, set, card.options?.length ?? 0));
   if (!Object.keys(clean).length) throw new UserError("nothing to change");
-  appendEvent(() => ({ type: "card.edit", card: id, set: clean }));
+  appendEvent(() => ({ type: "card.edit", card: id, set: clean as Extract<PwEvent, { type: "card.edit" }>["set"] }));
   return requireCard(id);
+}
+
+/** What an agent may change when it puts a card back; what is not given stays as it was. */
+export interface AgainInput extends MediaFlags {
+  title?: string;
+  body?: string;
+  options?: string[];
+  recommend?: number;
+  attach?: string[];
+  open?: string[];
+  look?: string;
+  action?: string;
+  preview?: string;
+}
+
+/**
+ * Put an answered card back in front of the human, with what is new. The card keeps its place in
+ * the conversation: what it showed and what was answered become an earlier round, and an answer
+ * to that round never counts for this one.
+ */
+export function againCard(id: string, text: string, input: AgainInput = {}, session?: string): Card {
+  const state = readState();
+  const card = requireCard(id);
+  id = card.id;
+  if (card.status === "closed") throw new UserError(`card ${id} is closed${card.dismissed ? " (the human dismissed it)" : "; open a new one"}`);
+  if (card.status === "open") throw new UserError(`card ${id} is still in front of the human; change it with parawatch edit ${id}, or add a note with parawatch comment ${id} "<text>"`);
+  if (!text.trim()) throw new UserError("say what is new, in a line or two");
+  checkOpenTargets(input.open);
+  const set: CardContentEdit = {};
+  if (input.title !== undefined) {
+    if (!input.title.trim()) throw new UserError("a card needs a title");
+    set.title = input.title.trim();
+  }
+  if (input.body !== undefined) set.body = input.body.trim() || null;
+  if (input.look !== undefined) set.look = input.look.trim() || null;
+  if (input.open !== undefined) set.open = absPaths(input.open) ?? null;
+  const asked = cleanList(input.options);
+  // an approval with no choices of its own is a yes or a no, as when a card opens
+  const options = asked ?? card.options ?? (input.action?.trim() ? ["Do it", "Don't"] : undefined);
+  if (options !== card.options) {
+    set.options = options;
+    // the old recommendation and the pictures tied to choices were about the old choices
+    if (card.recommend) set.recommend = null;
+    if (card.media?.options && input.attach === undefined && input.optionAttach === undefined) {
+      const { options: _, ...media } = card.media;
+      set.media = Object.keys(media).length ? media : null;
+      card.media = media;
+    }
+  }
+  if (input.recommend !== undefined) {
+    if (!options) throw new UserError("--recommend needs --option");
+    if (!Number.isInteger(input.recommend) || input.recommend < 1 || input.recommend > options.length) throw new UserError(`--recommend must be between 1 and ${options.length}`);
+    set.recommend = input.recommend;
+  }
+  Object.assign(set, approvalAndFiles(card, input, options?.length ?? 0));
+  // another session puts it back when the one that asked has ended: the answer goes to who asks now
+  const other = session?.trim() && !sameSession(card.session, session.trim()) ? session.trim() : undefined;
+  appendEvent(() => ({ type: "card.again", card: id, by: "agent", text: text.trim(), set, session: other, from: other && sessionTitle(state.claims, other) }));
+  return requireCard(id);
+}
+
+/** Cards of a session the human answered and it has neither closed nor put back. */
+export function heldBy(session: string, state = readState()): Card[] {
+  return [...state.cards.values()].filter((c) => c.status === "answered" && sameSession(c.session, session));
 }
 
 export function closeCard(id: string, note?: string): void {
@@ -555,7 +628,11 @@ export interface InboxItem {
   choiceText?: string;
   comment?: string;
   attach?: string[];
+  /** the round it answers, when the card has been put back since: it is no answer to the card as it is now */
+  earlier?: number;
 }
+
+const earlier = (card: Card, round: number | undefined) => (round !== undefined && round <= (card.rounds?.length ?? 0) ? round : undefined);
 
 export interface InboxFilter {
   project?: string;
@@ -673,7 +750,7 @@ export function inboxFrom(events: PwEvent[], after: Position | number, filter: I
       const card = state.cards.get(ev.card);
       if (!card || card.status === "closed" || !sameSession(card.session, filter.session)) continue;
       if (filter.card && card.id !== filter.card) continue;
-      const last = [...card.answers].reverse().find((a) => a.by === HUMAN && !a.late);
+      const { a: last, options, round } = allAnswers(card).reverse().find(({ a }) => a.by === HUMAN && !a.late) ?? {};
       out.push({
         seq: ev.seq,
         dev: ev.dev,
@@ -682,9 +759,10 @@ export function inboxFrom(events: PwEvent[], after: Position | number, filter: I
         card,
         by: ev.by,
         choice: last?.choice,
-        choiceText: last?.choice !== undefined ? card.options?.[last.choice - 1] : undefined,
+        choiceText: last?.choice !== undefined ? options?.[last.choice - 1] : undefined,
         comment: last?.comment,
         attach: last?.attach,
+        earlier: earlier(card, round),
       });
       continue;
     }
@@ -735,9 +813,10 @@ export function inboxFrom(events: PwEvent[], after: Position | number, filter: I
         card,
         by: ev.by,
         choice: ev.choice,
-        choiceText: ev.choice !== undefined ? card.options?.[ev.choice - 1] : undefined,
+        choiceText: ev.choice !== undefined ? (card.rounds?.[(ev.round ?? 1) - 1] ?? card).options?.[ev.choice - 1] : undefined,
         comment: ev.comment,
         attach: ev.attach,
+        earlier: earlier(card, ev.round ?? 1),
       });
     } else {
       out.push({ seq: ev.seq, dev: ev.dev, at: ev.ts, kind: "comment", card, by: ev.by, comment: ev.text });

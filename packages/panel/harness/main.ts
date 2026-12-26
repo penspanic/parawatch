@@ -23,6 +23,68 @@ let strandedPrsLed = false;
 
 const cards: Card[] = [
   {
+    // put back by its agent after an answer in words: the second round, with what it was folded below
+    id: "c40",
+    kind: "decide",
+    project: "game",
+    task: "echo",
+    title: "Which look for ECHO, the boss that copies you?",
+    body: "ECHO never fights on its own; it repeats what you did three seconds ago. The look decides whether people notice.",
+    options: ["Use it: I build it like this", "Not yet: say what to change"],
+    recommend: 1,
+    attach: ["/captures/top-box.png"],
+    media: { captions: ["Without ears"] },
+    from: "ECHO artist",
+    session: "lead-game",
+    openedAt: at(180),
+    againAt: at(4),
+    status: "open",
+    answers: [],
+    comments: [{ seq: 143, at: at(4), by: "agent", text: "The ears are gone and the planet behind it is in place, so this is how it looks in the game." }],
+    rounds: [
+      {
+        title: "Which look for ECHO, the boss that copies you?",
+        body: "Two sketches, before the planet is in.",
+        options: ["Big ears: reads as a listener", "Mirror helmet: reads as a copy"],
+        recommend: 1,
+        attach: ["/captures/side-tank.png", "/captures/top-box.png"],
+        media: { captions: ["Big ears", "Mirror helmet"], options: [1, 2] },
+        at: at(180),
+        answers: [{ seq: 141, at: at(120), by: "human", choice: 2, comment: "Take the ears off. Show me again once the planet is in." }],
+        comments: [{ seq: 142, at: at(110), by: "agent", text: "Will do, after the planet lands tonight." }],
+      },
+    ],
+  },
+  {
+    // answered in words, and its agent is at it
+    id: "c41",
+    kind: "decide",
+    project: "app",
+    title: "Which onboarding picture?",
+    options: ["The desk", "The window"],
+    attach: ["/captures/side-tank.png"],
+    from: "App Director",
+    session: "lead-app",
+    openedAt: at(90),
+    status: "answered",
+    answers: [{ seq: 144, at: at(40), by: "human", comment: "Something between the two, brighter" }],
+    comments: [{ seq: 145, at: at(25), by: "agent", text: "Drawing a brighter one; back in half an hour." }],
+  },
+  {
+    // its agent stopped without a word
+    id: "c42",
+    kind: "decide",
+    project: "game",
+    title: "Which sound for the last marble?",
+    options: ["Glass", "Wood"],
+    from: "Sound pass",
+    session: "s-gone",
+    openedAt: at(60 * 60),
+    status: "answered",
+    answers: [{ seq: 146, at: at(50 * 60), by: "human", choice: 1 }],
+    comments: [],
+  },
+  {
     // its session ended and "tools" has no lead: no session gets the answer
     id: "c20",
     kind: "try",

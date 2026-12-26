@@ -1,5 +1,5 @@
 /** What each part of the screen lists, as plain data worked out from a snapshot. */
-import { cardStart, isReview, needs, projectOf, todos, waitingPrs, type Need } from "../../../src/core/needs.js";
+import { cardStart, isLeft, isReview, lastWord, LEFT_OLD_MS, needs, projectOf, todos, waitingPrs, type Need } from "../../../src/core/needs.js";
 import { inboxReason, newsWords } from "../../../src/core/words.js";
 import { clean } from "./tree";
 import type { Card, IssueView, Listener, NewsItem, PrView, Run, Snapshot } from "./types";
@@ -65,7 +65,12 @@ export function prWait(p: PrView): string {
 const prItem = (p: PrView): Item => ({ key: `pr:${p.key}`, title: p.title, project: p.project ?? p.repo.split("/")[1], num: `#${p.number}`, sub: prWait(p), at: p.since, tone: p.stalled || BAD_WAIT.has(p.waitingOn) ? "bad" : "wait", pr: p });
 const BAD_WAIT = new Set(["changes requested", "CI failed", "conflict"]);
 
-export function needItem(n: Need, nameOf: (r: Run) => string): Item {
+export function needItem(n: Need, nameOf: (r: Run) => string, now = Date.now()): Item {
+  // a card its agent left: the recent ones in sight, the old ones folded under them
+  if (n.kind === "left") {
+    const old = now - Date.parse(n.at!) > LEFT_OLD_MS;
+    return cardItem(n.card!, { group: old ? "Left long ago" : "Left by the agent", tucked: old, sub: "no word since your answer", at: n.at, tone: "wait" });
+  }
   const p = n.pr;
   const t = n.thread;
   return {
@@ -85,7 +90,7 @@ export function needItem(n: Need, nameOf: (r: Run) => string): Item {
               ? inboxReason(t)
               : p
                 ? (p.sessionTitle ?? p.author ?? "")
-                : (n.card?.from ?? n.card?.task ?? ""),
+                : [n.card?.from ?? n.card?.task, n.card?.rounds && `round ${n.card.rounds.length + 1}`].filter(Boolean).join(" · "),
     at: n.at,
     tone: "you",
     unseen: n.kind === "turn" && n.counts,
@@ -114,13 +119,22 @@ export function todoItems(s: Snapshot): Item[] {
 /** Whether an answered card still has someone to pick the answer up: its session, or a lead. */
 const pickedUpLater = (c: Card) => c.status === "answered" && !c.unrouted && (!c.ownerEnded || !!c.lead);
 
+/** With an agent: the human answered, and it has neither closed the card nor put it back. */
+const held = (c: Card, s: Snapshot) => pickedUpLater(c) && !isLeft(c, s);
+
+/** What an agent said last on a card since the human answered. */
+export const noteOf = (c: Card) => [...c.comments].reverse().find((m) => m.by !== "human" && m.at > (c.answers.at(-1)?.at ?? ""))?.text;
+
 export function waitingItems(s: Snapshot): Item[] {
   const prs = waitingPrs(s);
   const by = (a: PrView, b: PrView) => a.since.localeCompare(b.since);
   return [
     ...prs.filter((p) => p.stalled && !p.ignored).sort(by).map((p) => ({ ...prItem(p), group: "Stuck" })),
     ...prs.filter((p) => !p.stalled && !p.ignored).sort(by).map((p) => ({ ...prItem(p), group: "Pull requests" })),
-    ...s.cards.filter(pickedUpLater).map((c) => cardItem(c, { group: "Answered, not picked up yet", sub: "answered, not picked up", at: c.answers.at(-1)?.at, tone: "wait" })),
+    ...s.cards
+      .filter((c) => held(c, s))
+      .sort((a, b) => lastWord(b).localeCompare(lastWord(a)))
+      .map((c) => cardItem(c, { group: "With the agent", sub: clean(noteOf(c) ?? c.from ?? "answered"), at: c.answers.at(-1)?.at, tone: "wait" })),
     ...prs.filter((p) => p.ignored).sort(by).map((p) => ({ ...prItem(p), group: "Not yours", tucked: true })),
   ];
 }
@@ -139,7 +153,7 @@ export function doneItems(s: Snapshot): Item[] {
   }
   for (const c of s.cards) {
     if (c.status === "closed") out.push(cardItem(c, { verb: c.dismissed ? "Dismissed" : "Answered", at: c.closedAt ?? c.answers.at(-1)?.at }));
-    else if (c.status === "answered" && !c.unrouted && !pickedUpLater(c)) out.push(cardItem(c, { verb: "Answered", at: c.answers.at(-1)?.at }));
+    else if (c.status === "answered" && !c.unrouted && !pickedUpLater(c) && !isLeft(c, s)) out.push(cardItem(c, { verb: "Answered", at: c.answers.at(-1)?.at }));
   }
   for (const r of s.runs) if (r.done && r.kind === "session") out.push({ key: `run:${r.id}`, title: clean(r.done), verb: "Finished", project: projectOf(r, s), sub: r.name ?? r.title, at: r.lastActivity, tone: "rest", run: r });
   return out.sort((a, b) => (b.at ?? "").localeCompare(a.at ?? ""));
@@ -222,7 +236,7 @@ export function boardLines(you: Item[], todo: Item[], s: Snapshot, nameOf: (r: R
     if (!by.has(p)) by.set(p, { project: p, you: [], todo: [], running: [], waiting: [], done: [] });
     return by.get(p)!;
   };
-  for (const i of you) line(i.project).you.push(i);
+  for (const i of you) if (!i.tucked) line(i.project).you.push(i);
   for (const i of todo) if (!i.tucked) line(i.project).todo.push(i);
   for (const i of runningItems(s, nameOf)) if (!i.tucked) line(i.project).running.push(i);
   for (const i of waitingItems(s)) if (!i.tucked) line(i.project).waiting.push(i);

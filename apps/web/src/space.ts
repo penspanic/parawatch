@@ -9,7 +9,7 @@
  * small files once (a device file is a few hundred bytes), which also finds the listener files.
  */
 import { mergeLogs, parseEventLines, stampFor } from "../../../src/core/log.js";
-import { fold, type State } from "../../../src/core/state.js";
+import { cardFiles, fold, type State } from "../../../src/core/state.js";
 import { deployViews } from "../../../src/core/deployViews.js";
 import type { Card, Listener, PwEvent, Run, Snapshot } from "../../../src/core/types.js";
 import { keysOf, open, seal, sealedName, type Keys, type RelayConfig } from "./seal";
@@ -464,7 +464,7 @@ export class Space {
       .sort((a, b) => (b.closedAt ?? "").localeCompare(a.closedAt ?? ""))
       .slice(0, CLOSED_KEPT);
     const cards: Card[] = [...all.filter((c) => c.status !== "closed"), ...closed].map((c) => {
-      const missing = [...(c.attach ?? []), ...(c.open ?? [])].filter((f) => !/^[a-z][a-z0-9+.-]*:\/\//i.test(f) && !this.reachable(f, c.dev));
+      const missing = cardFiles(c).filter((f) => !/^[a-z][a-z0-9+.-]*:\/\//i.test(f) && !this.reachable(f, c.dev));
       return missing.length ? { ...c, missing } : c;
     });
     const runs: Run[] = [];

@@ -1,7 +1,7 @@
 /** The reading side: one card, pull request, session or notice in full, with what to do about it. */
 import type { ComponentChildren, JSX } from "preact";
 import { useLayoutEffect, useRef, useState } from "preact/hooks";
-import { cardStart, isReview, projectOf } from "../../../src/core/needs.js";
+import { cardStart, isLeft, isReview, projectOf } from "../../../src/core/needs.js";
 import { settingsFull, settingsLine } from "../../../src/core/model.js";
 import { inboxReason, newsWords } from "../../../src/core/words.js";
 import { Age, Icon, Lane, lateBy, Md, Out, refContext, RefText, RunName } from "./bits";
@@ -9,13 +9,13 @@ import { ChatPane } from "./chat";
 import { basename, isMedia, stripFrontmatter, URL_RE } from "./files";
 import { buildMedia, lightChoice, openView } from "./gallery";
 import { splitInlineList } from "./inlineList";
-import { doing, newsOf, NONE, prWait, same, under, waitingFor } from "./model";
+import { doing, newsOf, NONE, noteOf, prWait, same, under, waitingFor } from "./model";
 import { level, tilt } from "./motion";
 import { type Draft, type Panel, said } from "./panel";
 import { linkRefs } from "./refs";
 import { Timeline } from "./timeline";
 import { clean } from "./tree";
-import type { Card, DeployView, InboxThread, IssueView, NewsItem, PrView, Reply, Run } from "./types";
+import type { Card, CardRound, Comment, DeployView, InboxThread, IssueView, NewsItem, PrView, Reply, Run } from "./types";
 
 /** How much of an approval shows before its details, and how many preview lines show folded. */
 const ACTION_CHARS = 160;
@@ -148,7 +148,9 @@ function choicePictures(c: Card): Map<number, string> | undefined {
 function CardDetail({ p, c }: { p: Panel; c: Card }): JSX.Element {
   const s = p.snapshot!;
   const box = useRef<HTMLDivElement>(null);
-  const open = c.status === "open";
+  const left = isLeft(c, s);
+  // the human's turn, or an agent left it and they may say more
+  const open = c.status === "open" || left;
   const away = p.elsewhere(c);
   const run = c.session ? s.runs.find((r) => r.id === c.session) : undefined;
   const opens = !!c.session && (!away || (!!run && p.canOpen(run)));
@@ -159,8 +161,11 @@ function CardDetail({ p, c }: { p: Panel; c: Card }): JSX.Element {
   const shownAsChoice = new Set(pictures?.values() ?? []);
   const media = (c.attach ?? []).filter((f) => isMedia(f) && !missing.has(f) && !shownAsChoice.has(f));
   const files = (c.attach ?? []).filter((f) => !isMedia(f) || missing.has(f));
-  // what the human wrote without choosing reads as part of the conversation on a card still open
-  const talk = [...c.comments, ...(open ? c.answers.filter((a) => a.by === "human" && a.choice === undefined && a.comment).map((a) => ({ seq: a.seq, by: "human", text: a.comment! })) : [])].sort((a, b) => a.seq - b.seq);
+  const last = c.rounds?.at(-1);
+  // what is new on a card that came back reads after what the human said to it; with the agent, its notes follow the answer
+  const talk = [...(open && last ? wordsOf(last) : []), ...c.comments].sort((a, b) => a.at.localeCompare(b.at));
+  const talking = talk.length ? <Talk p={p} c={c} talk={talk} /> : null;
+  const early = !!last || c.status !== "open";
   const md = (t: string) => linkRefs(splitInlineList(t), refContext(p, c));
   const light = (n: number | undefined) => lightChoice(box.current, n);
   return (
@@ -188,6 +193,7 @@ function CardDetail({ p, c }: { p: Panel; c: Card }): JSX.Element {
               )
             ) : null}
             <Age at={start} title={start === c.openedAt ? `Opened ${new Date(c.openedAt).toLocaleString()}` : `First came up ${new Date(start).toLocaleDateString()}, card opened ${new Date(c.openedAt).toLocaleString()}`} />
+            {c.rounds ? <span class="pw-round-n">{`Round ${c.rounds.length + 1}`}</span> : null}
             <CardId p={p} id={c.id} />
           </>
         }
@@ -195,7 +201,8 @@ function CardDetail({ p, c }: { p: Panel; c: Card }): JSX.Element {
       />
       <Body>
         {c.unrouted && c.kind !== "todo" ? <LeadPicker p={p} project={c.project} waits={c.status === "answered" ? "your answer" : "an answer"} /> : null}
-        {!open ? <Outcome p={p} c={c} /> : null}
+        {c.status !== "open" ? <Outcome p={p} c={c} left={left} /> : null}
+        {early ? talking : null}
         {c.body ? <Md p={p} text={md(c.body)} cls="pw-md" /> : null}
         {c.action ? <Action p={p} c={c} /> : null}
         {c.preview ? <Preview p={p} c={c} /> : null}
@@ -214,17 +221,95 @@ function CardDetail({ p, c }: { p: Panel; c: Card }): JSX.Element {
         ) : null}
         {media.length ? <Gallery p={p} c={c} files={media} /> : null}
         {pictures ? <Pictures p={p} c={c} by={pictures} /> : null}
-        {talk.length ? (
-          <div class="pw-talk">
-            {talk.map((m) => (
-              <div key={`${m.by}${m.seq}`} class={m.by === "human" ? "is-human" : "is-agent"}>
-                <RefText p={p} text={m.text} c={c} />
-              </div>
-            ))}
-          </div>
-        ) : null}
+        {early ? null : talking}
+        {c.rounds ? <Rounds p={p} c={c} /> : null}
       </Body>
       {open ? <ReplyBar p={p} c={c} choices={!pictures} light={light} /> : null}
+    </div>
+  );
+}
+
+interface Said {
+  key: string;
+  at: string;
+  by: string;
+  text: string;
+}
+
+/** What the human answered on a round, as they would have said it. */
+function wordsOf(r: Pick<CardRound, "options" | "answers">): (Said | Comment)[] {
+  return r.answers
+    .filter((a) => a.by === "human" && !a.late)
+    .map((a) => {
+      const chose = a.choice !== undefined ? `${a.choice}  ${splitOption(r.options?.[a.choice - 1] ?? "")[0]}` : "";
+      return { key: `answer${a.at}`, at: a.at, by: "human", text: [chose, a.comment].filter(Boolean).join("\n") };
+    })
+    .filter((a) => a.text);
+}
+
+function Talk({ p, c, talk }: { p: Panel; c: Card; talk: (Said | Comment)[] }): JSX.Element {
+  return (
+    <div class="pw-talk">
+      {talk.map((m) => (
+        <div key={"key" in m ? m.key : `${m.by}${m.at}`} class={m.by === "human" ? "is-human" : "is-agent"}>
+          <RefText p={p} text={m.text} c={c} />
+        </div>
+      ))}
+    </div>
+  );
+}
+
+/** What the card was before it came back, newest first and folded: its pictures, choices and answers. */
+function Rounds({ p, c }: { p: Panel; c: Card }): JSX.Element {
+  return (
+    <div class="pw-rounds">
+      {c.rounds!
+        .map((r, i) => {
+          const key = `round:${c.id}:${i}`;
+          const open = !!p.folds.get(key);
+          return (
+            <section key={key}>
+              <button class="pw-round-head" aria-expanded={open} onClick={() => p.toggleFold(key, !open)}>
+                <Icon p={p} name="chevron-right" />
+                <b>{`Round ${i + 1}`}</b>
+                <Age at={r.at} />
+              </button>
+              {open ? <Round p={p} c={c} r={r} /> : null}
+            </section>
+          );
+        })
+        .reverse()}
+    </div>
+  );
+}
+
+function Round({ p, c, r }: { p: Panel; c: Card; r: CardRound }): JSX.Element {
+  const missing = new Set(c.missing ?? []);
+  const media = (r.attach ?? []).filter((f) => isMedia(f) && !missing.has(f));
+  const files = [...(r.attach ?? []).filter((f) => !media.includes(f)), ...(r.open ?? [])];
+  const chosen = r.answers.find((a) => a.by === "human" && a.choice !== undefined && !a.late)?.choice;
+  const talk = [...wordsOf(r), ...r.comments].sort((a, b) => a.at.localeCompare(b.at));
+  // what the human attached to an answer
+  const shown = r.answers.flatMap((a) => a.attach ?? []);
+  return (
+    <div class="pw-round">
+      {r.title !== c.title ? <h2>{r.title}</h2> : null}
+      {r.body && r.body !== c.body ? <Md p={p} text={linkRefs(splitInlineList(r.body), refContext(p, c))} cls="pw-md" /> : null}
+      {r.action ? <code>{r.action}</code> : null}
+      {media.length ? <Gallery p={p} c={{ ...c, ...r }} files={media} /> : null}
+      {files.length ? <div class="pw-refs">{files.map((f) => (missing.has(f) ? <MissingButton key={f} p={p} c={c} f={f} /> : <FileButton key={f} p={p} f={f} />))}</div> : null}
+      {r.options?.length ? (
+        <ol class="pw-round-options">
+          {r.options.map((o, i) => (
+            <li key={i} class={chosen === i + 1 ? "is-chosen" : ""}>
+              {splitOption(o)[0]}
+            </li>
+          ))}
+        </ol>
+      ) : null}
+      {talk.length ? <Talk p={p} c={c} talk={talk} /> : null}
+      {shown.some(isMedia) ? <Gallery p={p} files={shown.filter(isMedia)} /> : null}
+      {shown.some((f) => !isMedia(f)) ? <div class="pw-refs">{shown.filter((f) => !isMedia(f)).map((f) => <FileButton key={f} p={p} f={f} />)}</div> : null}
     </div>
   );
 }
@@ -248,7 +333,7 @@ function CardId({ p, id }: { p: Panel; id: string }): JSX.Element {
 }
 
 /** What became of a card: the answer, and whether someone gets it. */
-function Outcome({ p, c }: { p: Panel; c: Card }): JSX.Element {
+function Outcome({ p, c, left }: { p: Panel; c: Card; left: boolean }): JSX.Element {
   const mine = c.answers.filter((x) => x.by === "human");
   return (
     <div class={`pw-outcome${c.dismissed ? " is-dismissed" : ""}`}>
@@ -273,7 +358,8 @@ function Outcome({ p, c }: { p: Panel; c: Card }): JSX.Element {
         );
       })}
       {c.closeNote || c.dismissed ? <p class="pw-close-note">{c.closeNote ?? "Dismissed without an answer"}</p> : null}
-      {c.status === "answered" && !c.unrouted && !waitingFor(c, p.snapshot?.listeners ?? []).length ? <p class="pw-delivery">No agent is waiting. It gets your answer on its next turn.</p> : null}
+      {left ? <p class="pw-delivery">The agent stopped without closing this card or bringing it back. Write to it again, or dismiss the card.</p> : null}
+      {c.status === "answered" && !left && !c.unrouted && !noteOf(c) && !waitingFor(c, p.snapshot?.listeners ?? []).length ? <p class="pw-delivery">No agent is waiting. It gets your answer on its next turn.</p> : null}
     </div>
   );
 }

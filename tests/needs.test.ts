@@ -39,4 +39,23 @@ describe("what needs the human", () => {
     const s = snap({ runs: [run("s1-long"), run("sub", { parent: "s1-long" }), run("s2")], prs: [pr(1, { session: "s1", project: "tools" })] });
     expect(s.runs.map((r) => projectOf(r, s))).toEqual(["tools", "tools", undefined]);
   });
+
+  it("keeps an answered card out of the way while its agent is at it, and brings it back when the agent left", () => {
+    const answered = (id: string, at: string, over: Partial<Card> = {}) => card(id, { status: "answered", session: "s1-long", answers: [{ seq: 1, at, by: "human", comment: "no ears" }], ...over });
+    const now = "2026-01-20T12:00:00Z";
+    const left = (c: Card, runs: Run[] = []) => needs(snap({ generatedAt: now, cards: [c], runs })).map((n) => n.kind);
+    // quiet for a day, with no sign of the session
+    expect(left(answered("c1", "2026-01-20T10:00:00Z"))).toEqual([]);
+    expect(left(answered("c1", "2026-01-19T10:00:00Z"))).toEqual(["left"]);
+    expect(left(answered("c1", "2026-01-19T10:00:00Z"), [run("s1-long", { state: "idle" })])).toEqual([]);
+    // a note from the agent counts as a word on it
+    expect(left(answered("c1", "2026-01-19T10:00:00Z", { comments: [{ seq: 2, at: "2026-01-20T09:00:00Z", by: "agent", text: "On it" }] }))).toEqual([]);
+    // the session said it is done
+    expect(left(answered("c1", "2026-01-20T10:00:00Z", { ownerEnded: true, lead: "s2" }))).toEqual(["left"]);
+    expect(left(answered("c1", "2026-01-20T11:30:00Z", { ownerEnded: true, lead: "s2" }))).toEqual([]);
+    // it does not count in the badge, and the ones from long ago come last
+    const s = snap({ generatedAt: now, cards: [answered("old", "2026-01-03T00:00:00Z"), answered("new", "2026-01-18T00:00:00Z"), card("open")] });
+    expect(needs(s).map((n) => n.card!.id)).toEqual(["open", "new", "old"]);
+    expect(needsCount(s)).toBe(1);
+  });
 });
