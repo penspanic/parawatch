@@ -24,6 +24,8 @@ export interface Item {
   /** its heading says the day, so the row says the time */
   dated?: boolean;
   tone: Tone;
+  /** it counts in the badge: waiting on the human now, and not seen yet */
+  counts?: boolean;
   /** on the human's turn and not seen yet */
   unseen?: boolean;
   /** the heading it sits under in its list */
@@ -97,6 +99,7 @@ export function needItem(n: Need, nameOf: (r: Run) => string, now = Date.now()):
                 : [n.card?.from ?? n.card?.task, n.card?.rounds && `round ${n.card.rounds.length + 1}`].filter(Boolean).join(" · "),
     at: n.at,
     tone: "you",
+    counts: n.counts,
     unseen: n.kind === "turn" && n.counts,
     run: n.run,
     pr: p,

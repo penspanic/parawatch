@@ -95,7 +95,8 @@ function viewCount(p: Panel, v: View): number {
 }
 
 function Nav({ p, short }: { p: Panel; short?: boolean }): JSX.Element {
-  const urgent = p.pressingCount() > 0;
+  // of the project picked, as the number is
+  const urgent = p.items("you").some((i) => i.counts);
   return (
     <nav class={short ? "pw-tabs" : "pw-nav"} aria-label="Lists">
       {VIEWS.map((v) => {
@@ -139,7 +140,7 @@ function Side({ p }: { p: Panel }): JSX.Element {
       <Nav p={p} />
       <h2>Projects</h2>
       <div class="pw-nav pw-projects">
-        {lines.map((l) => row(l.project, l.you.length ? "is-you" : l.running.some((i) => i.tone === "bad") ? "is-bad" : l.running.length ? "is-go" : "", l.you.length))}
+        {lines.map((l) => row(l.project, l.you.some((i) => i.counts) ? "is-you" : l.running.some((i) => i.tone === "bad") ? "is-bad" : l.running.length ? "is-go" : "", l.you.length))}
         {quiet.length ? (
           <button class="is-dim" aria-expanded={open} onClick={() => p.toggleFold("projects:quiet", !open)}>
             {open ? "Hide quiet ones" : `${quiet.length} quiet`}

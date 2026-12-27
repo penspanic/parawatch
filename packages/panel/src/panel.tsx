@@ -252,11 +252,6 @@ export class Panel {
     return c ?? (this.kept?.id === id ? this.kept : undefined);
   }
 
-  /** How many of what needs the human also counts in the badge. */
-  pressingCount(): number {
-    return allNeeds(this.snapshot).filter((n) => n.counts && !this.gone.has(n.key)).length;
-  }
-
   /** The rows of a list that are on screen, in order: the ones folded away are left out. */
   shown(view: View = this.view): Item[] {
     return this.items(view).filter((i) => !i.tucked || this.folds.get(`${view}:${i.group}`));
