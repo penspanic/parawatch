@@ -50,6 +50,8 @@ Claude Code re-invokes a session when one of its background commands exits. So a
 
 An agent that ended its turn without arming a wait is woken too, with the `Stop` hook below. Claude Code runs a hook marked `asyncRewake` in the background after the turn, and when it exits with code 2 it starts a turn in the idle session with what the hook wrote to stderr. `parawatch hook claude-code --rewake` waits there for the session's news, like `parawatch wait` and with the same lines, takes it off the session's inbox and exits 2. It does nothing for a session that has nothing in parawatch (no claim, card or linked pull request) or has claimed `--done`, and steps aside while the hook of an earlier turn still waits. It ends when the session's Claude Code process is gone. Its own `wait` can run beside it: each answer goes to one of them. Claude Code stops the hook at its `timeout` (600 seconds unless set), so set a long one; a session idle for longer gets its news at its next turn.
 
+The same hook looks at what the turn left for you only in chat: a question it ended with, or pictures and videos it sent, with no card opened or changed. When you have not written to the session five minutes later, it wakes the session with what it left and asks it to put that on a card, or, for a worker in a project with a lead, to send it to the lead. It asks once: the turn it starts is not looked at again. It leaves alone sessions outside registered projects, and turns that only answered your message without using a tool. A session that never ran a parawatch command is looked at too, when its folder belongs to a registered project.
+
 The other events add the session's unhandled answers and pull request news to its next turn, as a backstop:
 
 ```json

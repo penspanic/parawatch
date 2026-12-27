@@ -43,6 +43,10 @@ export interface Words {
   afterTurn: (counts: string) => string;
   /** news not handled yet (the prompt hook) */
   pending: (counts: string, project?: string) => string;
+  /** first words of the text that asks an agent about what it left only in chat; the log is searched for them */
+  leftHead: string;
+  /** what was left, and what to do; `lead`: a lead runs the project and this session is not it */
+  left: (questions: string[], files: string[], lead: boolean) => string;
   actClose: string;
   act: string;
   /** what the Parawatch app queues to a Codex thread */
@@ -80,6 +84,14 @@ const EN: Words = {
   counts: (cards, prs) => [cards ? `${cards} answer(s) on cards` : "", prs ? `${prs} pull request update(s)` : ""].filter(Boolean).join(" and "),
   afterTurn: (counts) => `Parawatch: ${counts} for this session, which arrived after your turn ended.`,
   pending: (counts, project) => `Parawatch: ${counts} ${project ? `for ${project} ` : ""}that you have not handled yet.`,
+  leftHead: "Parawatch: your turn ended with something for the human only in chat, on no card.",
+  left: (questions, files, lead) =>
+    [
+      ...questions.map((q) => `asked: ${q}`),
+      ...(files.length ? [`sent: ${files.join(", ")}`] : []),
+      `The human answers on cards and can miss it here. Put it on a card now: \`parawatch ask\` for a decision, \`parawatch try\` for something to look at, with the files attached, or \`parawatch again\` on the card it belongs to. Say in the body when nothing waits for the answer.${lead ? " If a lead started you, send it to the lead with the files instead of opening a card." : ""}`,
+      "If it is already on a card or already settled, end the turn without repeating it.",
+    ].join("\n"),
   actClose: "Act on them, then `parawatch close <card>`, or `parawatch again <card> \"<what is new>\"` when the human has to look again.",
   act: "Act on them.",
   codexWake: "parawatch: news for this session (the Parawatch app passes it on, as no `parawatch wait` is running):",
@@ -116,6 +128,14 @@ const KO: Words = {
   counts: (cards, prs) => [cards ? `카드 답 ${cards}건` : "", prs ? `PR 소식 ${prs}건` : ""].filter(Boolean).join(", "),
   afterTurn: (counts) => `Parawatch: 턴이 끝난 뒤 이 세션에 ${counts}이 왔습니다.`,
   pending: (counts, project) => `Parawatch: ${project ? `${project} 에 ` : ""}아직 처리하지 않은 ${counts}이 있습니다.`,
+  leftHead: "Parawatch: 사람이 보거나 답할 것을 카드 없이 채팅에만 남기고 턴을 끝냈습니다.",
+  left: (questions, files, lead) =>
+    [
+      ...questions.map((q) => `물은 것: ${q}`),
+      ...(files.length ? [`보낸 것: ${files.join(", ")}`] : []),
+      `사람은 카드에서 답하므로 채팅에 둔 것은 놓칠 수 있습니다. 지금 카드로 올리세요. 결정은 \`parawatch ask\`, 눈으로 볼 것은 \`parawatch try\` 로 파일을 붙여 올리고, 이미 있는 카드의 일이면 \`parawatch again\` 을 쓰세요. 답을 기다리지 않는 것이면 본문에 그렇게 적으세요.${lead ? " 리드가 띄운 세션이면 카드를 열지 말고 파일과 함께 리드에게 보내세요." : ""}`,
+      "이미 카드에 있거나 정해진 일이면 되풀이하지 말고 턴을 끝내세요.",
+    ].join("\n"),
   actClose: "처리한 뒤 `parawatch close <card>` 로 카드를 닫으세요. 사람이 다시 봐야 하면 `parawatch again <card> \"<새로운 점>\"` 으로 다시 올리세요.",
   act: "처리하세요.",
   codexWake: "parawatch: 이 세션에 온 소식입니다(`parawatch wait` 가 돌고 있지 않아 Parawatch 앱이 전합니다):",

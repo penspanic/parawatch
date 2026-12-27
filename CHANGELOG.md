@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- An agent that ends its turn with a question or pictures only in chat is asked to put them on a card, once, when you have not written to it for five minutes. The `Stop` hook you already have does it (see [docs/agents.md](docs/agents.md#waking-a-claude-code-session)); Claude Code sessions of registered projects only.
+
 ## 0.4.10 (2026-12-28)
 
 - Past cards has a card from the moment you answer it: the ones an agent still works on are at the top, and search finds them. Until now a card was missing there until its agent closed it.

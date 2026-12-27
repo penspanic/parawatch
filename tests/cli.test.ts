@@ -284,6 +284,28 @@ describe("cli: projects and the hook", () => {
     // taken off the session's inbox: its own wait does not get it again
     expect(ok(["inbox"], { session: s })).toBe("");
   }, 30_000);
+
+  it("the Stop hook with --rewake asks for a card when a question was left only in chat", () => {
+    const s = "ffff6666-0008";
+    const old = (m: number) => new Date(Date.now() - (30 - m) * 60_000).toISOString();
+    const log = path.join(home, "chat.jsonl");
+    const recs = [
+      { type: "user", timestamp: old(0), origin: { kind: "human" }, message: { role: "user", content: "go" } },
+      { type: "assistant", timestamp: old(1), message: { role: "assistant", content: [{ type: "tool_use", id: "t1", name: "Bash", input: { command: "ls" } }] } },
+      { type: "assistant", timestamp: old(2), message: { role: "assistant", content: [{ type: "text", text: "Merge it now?" }] } },
+    ];
+    fs.writeFileSync(log, recs.map((r) => JSON.stringify(r)).join("\n") + "\n");
+    ok(["project", "add", "chatty", path.join(home, "chatty")]);
+    const input = JSON.stringify({ hook_event_name: "Stop", session_id: s, cwd: path.join(home, "chatty"), transcript_path: log });
+    // a session that never ran parawatch, then one that has a claim and so waits for news too
+    for (let i = 0; i < 2; i++) {
+      const r = pw(["hook", "claude-code", "--rewake"], { input, env: { CLAUDE_PID: String(process.pid) } });
+      expect(r).toMatchObject({ code: 2, out: "" });
+      expect(r.err).toContain("asked: Merge it now?");
+      if (!i) ok(["claim", "-p", "chatty", "--title", "Worker"], { session: s });
+    }
+    expect(fs.readdirSync(path.join(home, "listeners"))).toEqual([]);
+  }, 60_000);
 });
 
 describe("cli: helping agents get commands right", () => {

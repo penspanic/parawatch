@@ -1,12 +1,14 @@
 import { spawn } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
-import { furthest, inboxFrom, readInbox, readState, sameSession, sessionConsumer, type InboxItem } from "./ops.js";
+import { endedSessions, furthest, inboxFrom, leadOf, readInbox, readState, sameSession, sessionConsumer, type InboxItem } from "./ops.js";
 import { advance, homeDir, readCursor, readEvents, withLock, writeCursor } from "./store.js";
 import { inboxLines, itemProject } from "./format.js";
 import { langOf, words } from "./lang.js";
 import type { Card, PwEvent } from "./types.js";
 import { insidePath } from "./paths.js";
+import { leftInChat } from "../adapters/leftInChat.js";
+import { readTailLines } from "../adapters/jsonl.js";
 import type { State } from "./state.js";
 
 export const BEGIN = "<!-- parawatch:begin -->";
@@ -155,6 +157,47 @@ export function newsText(items: InboxItem[], when: "afterTurn" | "pending", stat
   const counts = w.counts(cards, items.length - cards);
   const head = when === "afterTurn" ? w.afterTurn(counts) : w.pending(counts, project);
   return [head, ...inboxLines(items, state), cards ? w.actClose : w.act].join("\n");
+}
+
+/** How long the human has to answer in chat before the session is asked to use a card. */
+export const CHAT_GRACE_MS = 5 * 60_000;
+const LOG_TAIL_BYTES = 4 * 1024 * 1024;
+
+/**
+ * For the Stop hook: a check, called now and then after the turn, of whether the session left a
+ * question or pictures for the human only in chat. It gives the text to wake the session with,
+ * "later" while it is too soon to say, or nothing when there is nothing (more) to ask. Only for a
+ * session of a registered project. A human who is there answers in chat within minutes, so it waits
+ * that long, and a new turn ends it: that turn's own hook looks at what is still open.
+ */
+export function chatCheck(input: { session_id?: string; cwd?: string; transcript_path?: string }, now: () => number = Date.now): () => string | "later" | undefined {
+  const log = input.transcript_path;
+  const read = (toLead: boolean) => {
+    try {
+      return log ? leftInChat(readTailLines(log, LOG_TAIL_BYTES), toLead) : undefined;
+    } catch {
+      return undefined; // no log to read
+    }
+  };
+  const turn = read(false)?.turn;
+  const started = now();
+  return () => {
+    if (!turn) return undefined;
+    const state = readState();
+    const claim = state.claims.find((c) => sameSession(c.session, input.session_id));
+    let project = claim && state.projects.has(claim.project) ? claim.project : undefined;
+    if (!claim && input.cwd) for (const p of state.projects.values()) if (p.paths.some((x) => insidePath(input.cwd!, x))) project = p.name;
+    if (!project) return undefined;
+    const lead = leadOf(state, endedSessions(state))(project);
+    const toLead = !!lead && !sameSession(lead, input.session_id) && claim?.role !== "lead";
+    const left = read(toLead);
+    if (!left || left.turn !== turn) return undefined;
+    // the last answer may reach the log a moment after the hook starts
+    if (!left.questions.length && !left.files.length) return now() - started < 5_000 ? "later" : undefined;
+    if (now() - (left.endedAt ? Date.parse(left.endedAt) : started) < CHAT_GRACE_MS) return "later";
+    const w = words(langOf(state, project));
+    return `${w.leftHead}\n${w.left(left.questions, left.files, toLead)}`;
+  };
 }
 
 /** Best-effort desktop notification. Never throws, never blocks. */

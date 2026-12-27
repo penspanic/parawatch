@@ -53,7 +53,7 @@ import { RelayClient, RelayMirror, joinCode, newKey, readJoinCode, relayConfig, 
 import { createRelayServer } from "../relay/server.js";
 import { collectRuns, shareRunsDue } from "../core/runs.js";
 import { askRows, cardDetail, cardLine, cardRows, deployRows, inboxLines, inboxRows, issueRows, newsRows, prRows, runsTree, view } from "../core/format.js";
-import { hookContext, newsText, notify, removeInstructions, writeInstructions } from "../core/integrate.js";
+import { chatCheck, hookContext, newsText, notify, removeInstructions, writeInstructions } from "../core/integrate.js";
 import { guideText, guideTopics, installSkill, skillSource, skillTargets, uninstallSkill } from "../core/skill.js";
 import { recordClient, runningDesktop, versionSkew } from "../core/clients.js";
 import { doctor, doctorText } from "../core/doctor.js";
@@ -1111,7 +1111,7 @@ program
   .option("--rewake", "as a Stop hook with asyncRewake: wait for the session's news after its turn, and wake it with exit code 2")
   .action(async (runtime: string, o) => {
     if (runtime !== "claude-code") throw new UserError(`no hook for "${runtime}"`);
-    let input: PromptHookInput & { cwd?: string } = {};
+    let input: PromptHookInput & { cwd?: string; transcript_path?: string } = {};
     try {
       input = JSON.parse(fs.readFileSync(0, "utf8") || "{}");
     } catch {
@@ -1119,7 +1119,12 @@ program
     }
     if (o.rewake) {
       if (!input.session_id) return;
-      const items = await rewake(input.session_id);
+      const items = await rewake(input.session_id, chatCheck(input));
+      if (typeof items === "string") {
+        process.stderr.write(items + "\n");
+        process.exitCode = 2;
+        return;
+      }
       if (!items.length) return;
       const state = readState();
       const project = state.claims.find((c) => sameSession(c.session, input.session_id!))?.project;
@@ -1138,44 +1143,61 @@ program
 const REWAKE = "claude-stop-hook";
 
 /**
- * The wait a Stop hook keeps for its Claude Code session between turns. Nothing to do when the
- * session has nothing in parawatch, has ended, or a Stop hook of an earlier turn still waits for
- * it. It ends with nothing when the session's Claude Code process is gone, so a hook that outlives
- * its session does not linger. Its own `parawatch wait` may run beside it: each item goes to one.
+ * The wait a Stop hook keeps for its Claude Code session between turns. It returns the session's
+ * news, or the text to wake it with when it left something for the human only in chat (`chat`).
+ * Nothing to wait for when the session has nothing in parawatch, has ended, or a Stop hook of an
+ * earlier turn still waits for it; then only `chat` is looked at. It ends with nothing when the
+ * session's Claude Code process is gone, so a hook that outlives its session does not linger. Its
+ * own `parawatch wait` may run beside it: each item goes to one.
  */
-async function rewake(session: string): Promise<InboxItem[]> {
-  const events = readEvents();
-  if (!sessionSeen(session, events) || endedSessions(readState(events))(session)) return [];
+async function rewake(session: string, chat: () => string | "later" | undefined): Promise<InboxItem[] | string> {
   const claude = Number(process.env.CLAUDE_PID);
-  const gone = () => {
-    if (Number.isInteger(claude) && claude > 0) {
-      try {
-        process.kill(claude, 0);
-      } catch (e) {
-        if ((e as NodeJS.ErrnoException).code === "ESRCH") return true;
-      }
+  const processGone = () => {
+    if (!Number.isInteger(claude) || claude <= 0) return false;
+    try {
+      process.kill(claude, 0);
+      return false;
+    } catch (e) {
+      return (e as NodeJS.ErrnoException).code === "ESRCH";
     }
-    return endedSessions(readState())(session);
   };
-  if (gone()) return [];
-  const { consumer, filter } = inboxScope({}, session);
-  const stop = withLock(() => {
-    if (listeners().some((l) => l.via === REWAKE && sameSession(l.session, session))) return undefined;
-    return startListening({ consumer, project: filter.project, session, scope: "session", via: REWAKE });
-  });
-  if (!stop) return [];
+  if (processGone()) return [];
+  let left = chat();
+  const events = readEvents();
+  const gone = () => processGone() || endedSessions(readState())(session);
+  const stop =
+    sessionSeen(session, events) && !gone()
+      ? withLock(() => {
+          if (listeners().some((l) => l.via === REWAKE && sameSession(l.session, session))) return undefined;
+          const { consumer, filter } = inboxScope({}, session);
+          return { consumer, filter, end: startListening({ consumer, project: filter.project, session, scope: "session", via: REWAKE }) };
+        })
+      : undefined;
+  if (!stop) {
+    while (left === "later") {
+      await new Promise((r) => setTimeout(r, CHAT_POLL_MS));
+      if (processGone()) return [];
+      left = chat();
+    }
+    return left ?? [];
+  }
   const stopFresh = keepFresh();
   try {
     for (;;) {
-      const items = await waitInbox(consumer, filter, 30_000);
+      const items = await waitInbox(stop.consumer, stop.filter, left === "later" ? CHAT_POLL_MS : left ? 1 : 30_000);
       if (items.length) return items;
+      if (left && left !== "later") return left;
       if (gone()) return [];
+      if (left) left = chat();
     }
   } finally {
     stopFresh();
-    stop();
+    stop.end();
   }
 }
+
+/** How often a Stop hook looks whether the human answered in chat. */
+const CHAT_POLL_MS = 10_000;
 
 // ------------------------------------------------------------------ examples and near misses
 
