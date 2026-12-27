@@ -24,7 +24,7 @@ interface Block {
   input?: Record<string, unknown>;
 }
 
-function blocks(rec: Record<string, unknown>): Block[] {
+export function blocks(rec: Record<string, unknown>): Block[] {
   const msg = rec.message;
   if (!isObj(msg)) return [];
   const c = msg.content;
@@ -47,13 +47,13 @@ function toolSummary(b: Block): string {
 /** What Claude Code writes as a user record when the human stops a turn (or its parent was stopped). */
 const INTERRUPTED = /^\[Request interrupted by user\b/;
 
-function isInterrupt(rec: Record<string, unknown>): boolean {
+export function isInterrupt(rec: Record<string, unknown>): boolean {
   if (rec.type !== "user") return false;
   const text = blocks(rec).filter((b) => b.type === "text").map((b) => b.text ?? "").join("\n").trim();
   return INTERRUPTED.test(text);
 }
 
-function promptText(rec: Record<string, unknown>): string | undefined {
+export function promptText(rec: Record<string, unknown>): string | undefined {
   if (rec.type !== "user" || rec.isMeta === true) return undefined;
   if (isObj(rec.origin) && rec.origin.kind === "task-notification") return undefined;
   const bs = blocks(rec);
@@ -64,7 +64,7 @@ function promptText(rec: Record<string, unknown>): string | undefined {
 }
 
 /** A message the log marks as typed or sent by the human, whatever its text looks like. */
-function fromHuman(rec: Record<string, unknown>): boolean {
+export function fromHuman(rec: Record<string, unknown>): boolean {
   if (rec.type !== "user" || rec.isMeta === true || !isObj(rec.origin) || rec.origin.kind !== "human") return false;
   return !blocks(rec).some((b) => b.type === "tool_result");
 }
@@ -155,7 +155,7 @@ function pendingJobs(recs: unknown[]): Job[] {
 const EDIT_TOOLS = new Set(["Edit", "Write", "MultiEdit", "NotebookEdit"]);
 const DIR_IN_COMMAND = /(?:^|[;&|]\s*|\s)(?:cd|git\s+-C)\s+("[^"]+"|'[^']+'|[^\s;&|]+)/g;
 /** The desktop app's end-of-turn tool: a recap, maybe a question for the human. */
-const WRAP_UP = /(^|__)wrap_up$/;
+export const WRAP_UP = /(^|__)wrap_up$/;
 /** The tool a subagent calls to hand its report back to its caller; its result is the subagent's end. */
 const HANDBACK = /(^|__)SubagentHandback$/;
 
@@ -234,7 +234,7 @@ export function createdPrUrl(output: string): string | undefined {
 }
 
 /** The last line of an agent's closing message, when it is a question. */
-function trailingQuestion(text: string): string | undefined {
+export function trailingQuestion(text: string): string | undefined {
   const lines = text.split("\n").map((l) => l.trim()).filter(Boolean);
   const last = lines[lines.length - 1];
   return last && /[?？]\**$/.test(last) ? last : undefined;
