@@ -28,6 +28,8 @@ jobs:
       - run: npx vitest run
         working-directory: apps/desktop
       - run: npm run build
+      - name: The phone web app builds the way the deploy workflow does it
+        run: node apps/web/build.mjs
 
   terraform:
     runs-on: ubuntu-latest
