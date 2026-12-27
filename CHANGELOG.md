@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Past cards has a card from the moment you answer it: the ones an agent still works on are at the top, and search finds them. Until now a card was missing there until its agent closed it.
+
 ## 0.4.9 (2026-12-27)
 
 - A new app icon: two lanes side by side that turn into a P, around the dot they run to. In a dark Dock it is an amber P on black. The menu bar icon is the same P: a lit stretch runs along its lanes while agents work, and the number of cards that need you stands beside it. The phone app has it too; a phone keeps the old picture on its home screen until the app is added again.

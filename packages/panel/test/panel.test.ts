@@ -498,6 +498,39 @@ describe("the inbox", () => {
       await vi.waitFor(() => expect($(".pw-nothing")?.textContent).toBe("No card with “nowhere”"));
     });
 
+    it("has a card from the moment it is answered, above the closed ones, and in a search", async () => {
+      ask();
+      const said = (id: string, title: string, over: Partial<Card> = {}) => card({ id, title, status: "answered", session: "s1", openedAt: ago(9), options: ["Gold", "Blue"], answers: [{ seq: 5, at: ago(1), by: "human", choice: 1 }], ...over });
+      const flag = said("f1", "Wave the flag?");
+      const s = (cards: Card[]) => snapshot({ runs: [run({ id: "s1", title: "Flags" })], cards });
+      const p = mount(s([card({ id: "f0", title: "Still asked?" }), flag, said("f2", "No one has it?", { unrouted: true }), said("f3", "Long left?", { session: "gone", openedAt: ago(20 * 1440), answers: [{ seq: 5, at: ago(15 * 1440), by: "human", choice: 2 }] })]));
+      open("past");
+      // there before the closed ones are read
+      expect(row("card:f1")?.querySelector(".pw-item-sub")?.textContent).toBe("Gold");
+      await vi.waitFor(() => expect(row("card:p1")).toBeTruthy());
+      expect(texts(".pw-group-head")).toEqual(["With the agent", "Not closed yet", "Left long ago1", "Yesterday", "Wed, Mar 4, 2020"]);
+      expect(row("card:f0")).toBeNull();
+      expect(row("card:f3")).toBeNull();
+      expect($(".pw-pasthead .pw-mid")?.textContent).toBe("6");
+      expect(texts(".pw-find option")).toEqual(["Every project", "app (5)", "game (1)"]);
+      const f = $<HTMLInputElement>(".pw-find input")!;
+      const type = (text: string) => {
+        f.value = text;
+        f.dispatchEvent(new Event("input", { bubbles: true }));
+      };
+      type("LONG");
+      await vi.waitFor(() => expect(texts(".pw-list .pw-item-title")).toEqual(["Long left?"]));
+      type("flag");
+      await vi.waitFor(() => expect(texts(".pw-list .pw-item-title")).toEqual(["Wave the flag?"]));
+      // the agent closes it: one row, under the day
+      const shut = { ...flag, status: "closed" as const, closedAt: new Date().toISOString() };
+      all.push(shut);
+      p.update(s([shut]));
+      await vi.waitFor(() => expect(texts(".pw-group-head")).toEqual(["Today"]));
+      expect(texts(".pw-list .pw-item-title")).toEqual(["Wave the flag?"]);
+      all.pop();
+    });
+
     it("keeps to a project", async () => {
       const past = ask();
       mount(snapshot());

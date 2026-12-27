@@ -1,6 +1,6 @@
 /** What each part of the screen lists, as plain data worked out from a snapshot. */
 import { cardStart, isLeft, isReview, lastWord, LEFT_OLD_MS, needs, projectOf, todos, waitingPrs, type Need } from "../../../src/core/needs.js";
-import { dayStart } from "../../../src/core/past.js";
+import { dayStart, having } from "../../../src/core/past.js";
 import { inboxReason, newsWords } from "../../../src/core/words.js";
 import { clean } from "./tree";
 import type { Card, IssueView, Listener, NewsItem, PrView, Run, Snapshot } from "./types";
@@ -21,6 +21,8 @@ export interface Item {
   /** who it comes from, or what it waits on */
   sub?: string;
   at?: string;
+  /** its heading says the day, so the row says the time */
+  dated?: boolean;
   tone: Tone;
   /** on the human's turn and not seen yet */
   unseen?: boolean;
@@ -163,9 +165,25 @@ export function dayName(at: string | undefined, now = Date.now()): string {
   return d.toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric", year: d.getFullYear() === new Date(now).getFullYear() ? undefined : "numeric" });
 }
 
-/** Closed cards under the day they were closed on, with what the human answered. */
-export function pastItems(cards: Card[], now = Date.now()): Item[] {
-  return cards.map((c) => cardItem(c, { verb: endOf(c), sub: saidOn(c) || clean(c.closeNote) || c.from || "", at: c.closedAt, group: dayName(c.closedAt, now) }));
+/** Cards the human answered that no agent has closed yet, the last answer first: past to the human already. */
+export function answeredCards(s: Snapshot, text = ""): Card[] {
+  const has = having(text);
+  const at = (c: Card) => c.answers.at(-1)?.at ?? "";
+  return s.cards.filter((c) => c.status === "answered" && has(c)).sort((a, b) => at(b).localeCompare(at(a)));
+}
+
+/**
+ * What the human answered: first the cards that are not closed yet, then the closed ones under the
+ * day they were closed on. Cards left long ago are folded, except in a search.
+ */
+export function pastItems(answered: Card[], closed: Card[], s: Snapshot, searching: boolean, now = Date.now()): Item[] {
+  const groups: Item[][] = [[], [], []];
+  for (const c of answered) {
+    const old = now - Date.parse(lastWord(c)) > LEFT_OLD_MS;
+    const n = held(c, s) ? 0 : old ? 2 : 1;
+    groups[n]!.push(cardItem(c, { verb: "Answered", sub: saidOn(c) || c.from || "", at: c.answers.at(-1)?.at, group: ["With the agent", "Not closed yet", "Left long ago"][n], tucked: n === 2 && !searching, tone: "wait" }));
+  }
+  return [...groups.flat(), ...closed.map((c) => cardItem(c, { verb: endOf(c), sub: saidOn(c) || clean(c.closeNote) || c.from || "", at: c.closedAt, dated: true, group: dayName(c.closedAt, now) }))];
 }
 
 /** What ended today: pull requests that landed, cards that are done with, sessions that said they finished. Newest first. */

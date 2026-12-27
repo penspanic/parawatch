@@ -9,7 +9,7 @@ import { h, render } from "preact";
 import { fly, morph, ring, settle, spots } from "./motion";
 import { isLeft } from "../../../src/core/needs.js";
 import { drawShot, type Shot } from "./shot";
-import { allNeeds, doneItems, inProject, needItem, pastItems, runningItems, todoItems, waitingItems, type Item, type View, VIEWS } from "./model";
+import { allNeeds, answeredCards, doneItems, inProject, needItem, pastItems, runningItems, todoItems, waitingItems, type Item, type View, VIEWS } from "./model";
 import type { GalleryContext } from "./gallery";
 import { runLabelText, type RunTitles } from "./runTitle";
 import type { Backend, Card, PastCards, Reply, Run, Snapshot } from "./types";
@@ -240,7 +240,7 @@ export class Panel {
             : view === "waiting"
               ? waitingItems(s)
               : view === "past"
-                ? pastItems(this.past?.cards ?? [])
+                ? pastItems(this.answered(), this.past?.cards ?? [], s, !!this.pastText.trim())
                 : doneItems(s);
     return all.filter((i) => (view === "you" || view === "todo" ? !this.gone.has(i.key) : true) && (!project || inProject(i.project, project)));
   }
@@ -358,6 +358,24 @@ export class Panel {
     if (!this.past || this.past.cards.length < this.pastLimit) return;
     this.pastLimit += PAST_PAGE;
     this.lookUp();
+  }
+
+  /** Answered cards the search has that are not closed. One the last lookup had closed is listed there. */
+  private answered(): Card[] {
+    const closed = new Set(this.past?.cards.map((c) => c.id));
+    return this.snapshot ? answeredCards(this.snapshot, this.pastText).filter((c) => !closed.has(c.id)) : [];
+  }
+
+  /** How many past cards there are for the search, in the picked project and in each. */
+  pastCount(): { total: number; projects: { name: string; n: number }[] } {
+    const n = new Map(this.past?.projects.map((x) => [x.name, x.n]));
+    const mine = this.answered();
+    for (const c of mine) n.set(c.project, (n.get(c.project) ?? 0) + 1);
+    if (this.project && !n.has(this.project)) n.set(this.project, 0);
+    return {
+      total: (this.past?.total ?? 0) + mine.filter((c) => !this.project || c.project === this.project).length,
+      projects: [...n].map(([name, n]) => ({ name, n })).sort((a, b) => b.n - a.n || a.name.localeCompare(b.name)),
+    };
   }
 
   private lookUp(wait = 0): void {

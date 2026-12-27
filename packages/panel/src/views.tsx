@@ -168,13 +168,12 @@ function ListHead({ p }: { p: Panel }): JSX.Element {
 
 /** Where past cards are looked up: by any word on them, and by project. */
 function PastHead({ p }: { p: Panel }): JSX.Element {
-  const found = p.past?.projects ?? [];
-  const projects = p.project && !found.some((x) => x.name === p.project) ? [{ name: p.project, n: 0 }, ...found] : found;
+  const { total, projects } = p.pastCount();
   return (
     <div class="pw-pasthead">
       <div class="pw-top pw-listhead">
         <h2>{VIEW_WORD.past}</h2>
-        {p.past ? <span class="pw-mid">{p.past.total.toLocaleString("en-US")}</span> : null}
+        {p.past ? <span class="pw-mid">{total.toLocaleString("en-US")}</span> : null}
       </div>
       <div class="pw-find">
         <label>
@@ -333,7 +332,7 @@ function Row({ p, i, view }: { p: Panel; i: Item; view: View }): JSX.Element {
       <span class="pw-item-top">
         {i.verb ? <b>{i.verb}</b> : <span class={`pw-dot is-${i.tone}`} />}
         <span class="pw-one">{[i.project, i.num].filter(Boolean).join(" ")}</span>
-        {past && i.at ? <time class="pw-age">{new Date(i.at).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" })}</time> : <Age at={i.at} />}
+        {i.dated && i.at ? <time class="pw-age">{new Date(i.at).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" })}</time> : <Age at={i.at} />}
       </span>
       <span class="pw-item-title">{i.title}</span>
       {i.sub ? <span class="pw-item-sub pw-one">{i.sub}</span> : null}

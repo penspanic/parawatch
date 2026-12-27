@@ -41,14 +41,19 @@ function words(c: Card): string {
 /** Upper and lower case are the same, and so are the two ways to write a Korean syllable or an accent. */
 const fold = (s: string) => s.normalize("NFC").toLowerCase();
 
-export function pastCards(cards: Iterable<Card>, q: PastQuery): PastCards {
-  const want = fold(q.text ?? "").split(/\s+/).filter(Boolean);
-  const found = [...cards].filter((c) => {
-    if (c.status !== "closed") return false;
-    if (!want.length) return true;
+/** Tells whether a card has all the words of a search on it. */
+export function having(text = ""): (c: Card) => boolean {
+  const want = fold(text).split(/\s+/).filter(Boolean);
+  if (!want.length) return () => true;
+  return (c) => {
     const all = words(c);
     return want.every((w) => all.includes(w));
-  });
+  };
+}
+
+export function pastCards(cards: Iterable<Card>, q: PastQuery): PastCards {
+  const has = having(q.text);
+  const found = [...cards].filter((c) => c.status === "closed" && has(c));
   const count = new Map<string, number>();
   for (const c of found) count.set(c.project, (count.get(c.project) ?? 0) + 1);
   const mine = q.project === undefined ? found : found.filter((c) => c.project === q.project);
