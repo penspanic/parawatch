@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.4.10 (2026-12-28)
 
 - Past cards has a card from the moment you answer it: the ones an agent still works on are at the top, and search finds them. Until now a card was missing there until its agent closed it.
 
