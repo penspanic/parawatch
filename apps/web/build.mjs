@@ -1,6 +1,5 @@
 // Builds the phone web app into dist/: one script, the panel's styles, the app icon, and a service
 // worker named after the version so a new one replaces the old.
-import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import { fileURLToPath } from "node:url";
 import esbuild from "esbuild";
@@ -25,9 +24,7 @@ for (const f of ["index.html", "app.css", "manifest.webmanifest"]) fs.copyFileSy
 fs.writeFileSync("dist/sw.js", fs.readFileSync("src/sw.js", "utf8").replace("__VERSION__", stamp));
 fs.copyFileSync("../../packages/panel/panel.css", "dist/panel.css");
 fs.copyFileSync("../../packages/panel/theme.css", "dist/theme.css");
-// the app icon at a size a home screen uses; macOS has sips, elsewhere the big one is copied
-try {
-  execFileSync("sips", ["-Z", "512", "../desktop/build/icon.png", "--out", "dist/icon.png"], { stdio: "ignore" });
-} catch {
-  fs.copyFileSync("../desktop/build/icon.png", "dist/icon.png");
-}
+// the app icon, drawn by the desktop app's code: a full square, as a home screen cuts its own corners
+const art = await esbuild.build({ entryPoints: ["../desktop/src/art.ts"], bundle: true, write: false, platform: "node", format: "esm" });
+const { artPng } = await import(`data:text/javascript;base64,${Buffer.from(art.outputFiles[0].contents).toString("base64")}`);
+fs.writeFileSync("dist/icon.png", artPng("phone", 512));

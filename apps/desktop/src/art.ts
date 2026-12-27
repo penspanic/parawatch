@@ -2,10 +2,11 @@ import zlib from "node:zlib";
 
 /**
  * The app draws its own pictures from code, so the repository holds no image files. The design is
- * three lanes (agents running side by side) with one dot lit (the one that needs you).
+ * two lanes (agents running side by side) that turn into a P, around the dot they run to (you).
  *
  * - "app": the icon for Windows, Linux and the dock while developing. A packaged macOS build uses
  *   the Liquid Glass icon in icon/Parawatch.icon instead, which the system renders.
+ * - "phone": the same without the tile's corners, for a home screen that cuts its own.
  * - "tray": the menu bar icon as a monochrome template, in any animation state. `drawTray` adds
  *   the count of cards waiting, as a number in an amber bubble.
  * - "overlay": a small red dot for the Windows taskbar.
@@ -14,12 +15,10 @@ import zlib from "node:zlib";
 type Rgba = [number, number, number, number];
 
 const RED: Rgba = [233, 49, 71, 255];
-const TOP: Rgba = [51, 168, 148, 255];
-const BOTTOM: Rgba = [3, 61, 64, 255];
-const LANE: Rgba = [166, 242, 220, 255];
-const DOT: Rgba = [138, 245, 207, 255];
-const SIGNAL: Rgba = [255, 178, 58, 255];
-const GLOW: Rgba = [255, 158, 44, 255];
+const TOP: Rgba = [255, 194, 74, 255];
+const BOTTOM: Rgba = [243, 154, 18, 255];
+const LANE: Rgba = [16, 21, 31, 255];
+const DOT: Rgba = [255, 255, 255, 255];
 
 const clamp01 = (v: number) => Math.min(1, Math.max(0, v));
 
@@ -57,76 +56,6 @@ function lerp(a: Rgba, b: Rgba, t: number): Rgba {
   return [0, 1, 2, 3].map((i) => Math.round(a[i]! + (b[i]! - a[i]!) * t)) as Rgba;
 }
 
-// The lanes in icon units: a 1024 canvas, the same layout as the SVG layers of Parawatch.icon.
-const LANES = [324, 512, 700];
-const LANE_X1 = 270;
-const LANE_X2 = 754;
-const LANE_R = 74;
-
-/** One pixel of the colour icon, in 1024 canvas units; px is one pixel in those units. */
-function appPixel(u: number, v: number, px: number): Rgba {
-  // the tile fills 84% of the canvas, like the system's own icons
-  const tile = cover(roundedBox((u - 512) / 512, (v - 512) / 512, 0.84, 0.25) * 512, px);
-  if (tile === 0) return [0, 0, 0, 0];
-  const t = clamp01(((u - 512) * 0.45 + (v - 512)) / 1024 + 0.5);
-  let c = lerp(TOP, BOTTOM, t);
-  // content is drawn inside the tile: scale the 1024 layout down to the tile
-  const s = 0.84;
-  const x = (u - 512) / s + 512;
-  const y = (v - 512) / s + 512;
-  const q = px / s;
-  for (const cy of LANES) c = over(c, LANE, 0.32 * cover(capsule(x, y, LANE_X1, LANE_X2, cy, LANE_R), q));
-  c = over(c, GLOW, 0.75 * clamp01(1 - circle(x, y, 712, 512, 0) / 130) ** 2);
-  c = over(c, DOT, cover(circle(x, y, 300, 324, 26), q));
-  c = over(c, DOT, cover(circle(x, y, 512, 700, 26), q));
-  c = over(c, SIGNAL, cover(circle(x, y, 712, 512, 34), q));
-  c[3] = Math.round(c[3] * tile);
-  return c;
-}
-
-export interface TrayState {
-  /** 0..1 through the animation loop; dots travel along their lanes while agents work */
-  phase: number;
-  /** agents are working: the dots move */
-  working: boolean;
-  /** something needs the human: the middle dot stops, grows and breathes */
-  attention: boolean;
-}
-
-export const TRAY_IDLE: TrayState = { phase: 0, working: false, attention: false };
-
-/**
- * The menu bar icon in points (18 x 18): three translucent lanes and a solid dot on each.
- * Template images keep alpha, so the lanes read lighter than the dots in any menu bar.
- */
-function trayAlpha(x: number, y: number, px: number, s: TrayState): number {
-  const lanes = [4.2, 9, 13.8];
-  const x1 = 2.6;
-  const x2 = 15.4;
-  const rest = [4.4, 13.2, 8.6];
-  const speed = [1, 2, 1];
-  const offset = [0, 0.35, 0.6];
-  let a = 0;
-  for (let i = 0; i < 3; i++) {
-    const cy = lanes[i]!;
-    a = Math.max(a, 0.42 * cover(capsule(x, y, x1, x2, cy, 1.8), px));
-    const held = s.attention && i === 1;
-    let cx = rest[i]!;
-    if (s.working && !held) {
-      const mid = (x1 + x2) / 2;
-      cx = mid + ((x2 - x1) / 2) * Math.sin(2 * Math.PI * (s.phase * speed[i]! + offset[i]!));
-    }
-    let r = 1.25;
-    if (held) r = 2.25 + 0.35 * Math.sin(2 * Math.PI * s.phase * 2);
-    a = Math.max(a, cover(circle(x, y, cx, cy, r), px));
-  }
-  return a;
-}
-
-// ------------------------------------------------------------------ counts in the menu bar icon
-
-// Digits drawn as round-capped strokes, so the count needs no font: polylines in a 1 x 1.6 box,
-// y down. Arcs are sampled into short segments.
 type Pt = [number, number];
 function arc(cx: number, cy: number, r: number, a0: number, a1: number, n = 24): Pt[] {
   const out: Pt[] = [];
@@ -136,6 +65,121 @@ function arc(cx: number, cy: number, r: number, a0: number, a1: number, n = 24):
   }
   return out;
 }
+
+// The lanes in icon units: a 1024 canvas, the same layout as the SVG layers of Parawatch.icon.
+// Each runs up its stem and round the bowl.
+const LANES: Pt[][] = [
+  [[282, 816], ...arc(374, 300, 92, 180, 270, 12), ...arc(534, 438, 230, 270, 450), [524, 668]],
+  [[396, 816], ...arc(436, 362, 40, 180, 270, 8), ...arc(534, 438, 116, 270, 450), [524, 554]],
+];
+const LANE_R = 33;
+const EYE = { x: 530, y: 438, r: 54 };
+/** The P's middle, left to right and top to bottom. */
+const MIDDLE = { x: 523, y: 512 };
+
+/** A lane cut into straight pieces: where each starts, its direction, its length, and the way run before it. */
+interface Piece {
+  x: number;
+  y: number;
+  dx: number;
+  dy: number;
+  len: number;
+  before: number;
+}
+const PIECES: Piece[][] = LANES.map((line) => {
+  let before = 0;
+  return line.slice(1).flatMap((b, i) => {
+    const a = line[i]!;
+    const len = Math.hypot(b[0] - a[0], b[1] - a[1]);
+    if (!len) return [];
+    const piece = { x: a[0], y: a[1], dx: (b[0] - a[0]) / len, dy: (b[1] - a[1]) / len, len, before };
+    before += len;
+    return [piece];
+  });
+});
+const LENGTHS = PIECES.map((l) => l.at(-1)!.before + l.at(-1)!.len);
+
+/** How far a point is from a lane's middle line, and how far along the lane the nearest place is. */
+function toLane(x: number, y: number, lane: number): { d: number; along: number } {
+  let best = Infinity;
+  let along = 0;
+  for (const p of PIECES[lane]!) {
+    const t = Math.min(p.len, Math.max(0, (x - p.x) * p.dx + (y - p.y) * p.dy));
+    const ex = x - p.x - t * p.dx;
+    const ey = y - p.y - t * p.dy;
+    const d = ex * ex + ey * ey;
+    if (d < best) {
+      best = d;
+      along = p.before + t;
+    }
+  }
+  return { d: Math.sqrt(best), along };
+}
+
+/** One pixel of the colour icon, in 1024 canvas units; px is one pixel in those units. */
+function appPixel(u: number, v: number, px: number, full: boolean): Rgba {
+  // the tile fills 84% of the canvas, like the system's own icons
+  const tile = full ? 1 : cover(roundedBox((u - 512) / 512, (v - 512) / 512, 0.84, 0.25) * 512, px);
+  if (tile === 0) return [0, 0, 0, 0];
+  let c = lerp(TOP, BOTTOM, clamp01(full ? v / 1024 : (v - 82) / 860));
+  // content is drawn inside the tile: scale the 1024 layout down to the tile
+  const s = 0.84;
+  const x = (u - 512) / s + MIDDLE.x;
+  const y = (v - 512) / s + MIDDLE.y;
+  const q = px / s;
+  for (let i = 0; i < LANES.length; i++) c = over(c, LANE, cover(toLane(x, y, i).d - LANE_R, q));
+  c = over(c, DOT, cover(circle(x, y, EYE.x, EYE.y, EYE.r), q));
+  c[3] = Math.round(c[3] * tile);
+  return c;
+}
+
+export interface TrayState {
+  /** 0..1 through the animation loop; a bright stretch runs along each lane while agents work */
+  phase: number;
+  /** agents are working: the lanes run */
+  working: boolean;
+  /** something needs the human: the dot grows and breathes */
+  attention: boolean;
+}
+
+export const TRAY_IDLE: TrayState = { phase: 0, working: false, attention: false };
+
+/** Icon units per point of the menu bar icon: the P stands 15.4 points high. */
+const TRAY_UNIT = 44;
+/** The part of a lane that is lit while it runs, in icon units. */
+const STRETCH = 460;
+
+/**
+ * The menu bar icon in points (18 x 18), `left` points moved to the left. At rest it is the P in
+ * one tone. While agents work the lanes are weaker (`dim`) and a lit stretch runs along each, up
+ * the stem and round the bowl to the dot; template images keep alpha, so it reads in any menu bar.
+ */
+function trayAlpha(tx: number, ty: number, px: number, s: TrayState, left = 0, dim = 0.45): number {
+  const x = (tx + left - 9) * TRAY_UNIT + MIDDLE.x;
+  const y = (ty - 9) * TRAY_UNIT + MIDDLE.y;
+  const q = px * TRAY_UNIT;
+  const offset = [0, 0.45];
+  let a = 0;
+  for (let i = 0; i < LANES.length; i++) {
+    const { d, along } = toLane(x, y, i);
+    const on = cover(d - LANE_R, q);
+    if (!on) continue;
+    let lit = 1;
+    if (s.working) {
+      // from before the lane's start to past its end, so the loop has no jump
+      const middle = -STRETCH / 2 + (LENGTHS[i]! + STRETCH) * ((s.phase + offset[i]!) % 1);
+      lit = dim + (1 - dim) * clamp01((STRETCH / 2 - Math.abs(along - middle)) / 90);
+    }
+    a = Math.max(a, on * lit);
+  }
+  const r = s.attention ? EYE.r * (1.25 + 0.2 * Math.sin(4 * Math.PI * s.phase)) : EYE.r;
+  return Math.max(a, cover(circle(x, y, EYE.x, EYE.y, r), q));
+}
+
+// ------------------------------------------------------------------ counts in the menu bar icon
+
+// Digits drawn as round-capped strokes, so the count needs no font: polylines in a 1 x 1.6 box,
+// y down. Arcs are sampled into short segments.
 function quad(p0: Pt, c: Pt, p1: Pt, n = 16): Pt[] {
   const out: Pt[] = [];
   for (let i = 0; i <= n; i++) {
@@ -208,17 +252,21 @@ const BUBBLE_INK: Rgba = [42, 24, 0, 255];
 const DIGIT_H = 8.6;
 const BUBBLE_R = 5.6;
 
+/** Where the P ends when a count follows it, in points; it moves P_LEFT to the left for it. */
+const P_WIDTH = 13.6;
+const P_LEFT = 1.7;
+
 /** The width of the menu bar icon in points: 18, wider when it carries a count. */
 export function trayWidth(count = 0): number {
   if (!count) return 18;
-  return 13 + Math.max(9.6, textWidth(countLabel(count), DIGIT_H) + 5.4) / 2 + 4;
+  return P_WIDTH + 1.6 + Math.max(9.6, textWidth(countLabel(count), DIGIT_H) + 5.4) + 1;
 }
 
 /**
  * The menu bar icon with the number of cards waiting, as RGBA (`scale` pixels per point). With
- * no count it is the plain lane icon in `ink`, fit for a template image. With a count the signal
- * dot grows into an amber bubble with the number in it, over the lanes; that image has colour,
- * so the caller picks an ink that reads on its menu bar.
+ * no count it is the plain P in `ink`, fit for a template image. With a count an amber bubble with
+ * the number in it follows the P; that image has colour, so the caller picks an ink that reads on
+ * its menu bar.
  */
 export function drawTray(s: TrayState, count: number, scale: number, ink: [number, number, number] = [0, 0, 0]): { rgba: Uint8Array; width: number; height: number } {
   const wPt = trayWidth(count);
@@ -229,20 +277,18 @@ export function drawTray(s: TrayState, count: number, scale: number, ink: [numbe
   const label = count ? countLabel(count) : "";
   const tw = label ? textWidth(label, DIGIT_H) : 0;
   const bw = Math.max(9.6, tw + 5.4);
-  const cx = wPt - 2 - bw / 2;
-  // with a count the bubble is the signal, so the middle dot is not held
+  const cx = wPt - 1 - bw / 2;
+  // with a count the bubble is the signal, so the dot does not breathe
   const lanes: TrayState = label ? { ...s, attention: false } : s;
   for (let j = 0; j < height; j++) {
     for (let i = 0; i < width; i++) {
       const x = (i + 0.5) * px;
       const y = (j + 0.5) * px;
-      let a = x < 18 ? trayAlpha(x, y, px, lanes) : 0;
+      // the image with a count is not tinted by the system, so its lanes stay stronger
+      const a = x < 18 ? (label ? trayAlpha(x, y, px, lanes, P_LEFT, 0.65) : trayAlpha(x, y, px, lanes)) : 0;
       let rgba: Rgba = [ink[0], ink[1], ink[2], 0];
       if (label) {
         const bubble = capsule(x, y, cx - bw / 2 + BUBBLE_R, cx + bw / 2 - BUBBLE_R, 9, BUBBLE_R);
-        // a clear ring around the bubble keeps it apart from the lanes; the lanes are drawn
-        // stronger, as this image is not tinted by the system
-        a = Math.min(1, a * 1.6) * (1 - cover(bubble - 1.4, px));
         rgba = [ink[0], ink[1], ink[2], Math.round(255 * a)];
         const b = cover(bubble, px);
         if (b > 0) {
@@ -264,7 +310,7 @@ export function trayPng(s: TrayState, count: number, scale: number, ink?: [numbe
   return png(rgba, width, height);
 }
 
-export type Art = "app" | "tray" | "overlay";
+export type Art = "app" | "phone" | "tray" | "overlay";
 
 /**
  * RGBA pixels, row by row. The tray art takes an animation state, and an ink colour for menu bars
@@ -275,9 +321,9 @@ export function draw(art: Art, size: number, tray: TrayState = TRAY_IDLE, ink: [
   for (let j = 0; j < size; j++) {
     for (let i = 0; i < size; i++) {
       let rgba: Rgba;
-      if (art === "app") {
+      if (art === "app" || art === "phone") {
         const k = 1024 / size;
-        rgba = appPixel((i + 0.5) * k, (j + 0.5) * k, k);
+        rgba = appPixel((i + 0.5) * k, (j + 0.5) * k, k, art === "phone");
       } else if (art === "tray") {
         const k = 18 / size;
         rgba = [...ink, Math.round(255 * trayAlpha((i + 0.5) * k, (j + 0.5) * k, k, tray))];

@@ -651,9 +651,8 @@ function buildAppMenu(): void {
   );
 }
 
-// The menu bar icon moves: dots travel along the lanes while agents work, and the middle dot
-// stops, grows and breathes while something needs you. Still when nothing happens, and when the
-// system asks for reduced motion.
+// The menu bar icon moves: a lit stretch runs along each lane of the P while agents work. Still
+// when nothing happens, and when the system asks for reduced motion.
 const TRAY_FPS = 12;
 const TRAY_LOOP = 48; // frames, four seconds
 const trayFrames = new Map<string, Electron.NativeImage>();
@@ -664,7 +663,7 @@ let trayMode = "";
 /**
  * The ink of the icon with a count. A template image is recoloured by the system, but that icon
  * has an amber bubble, so it is drawn in colour. On macOS the menu bar takes its colour from the
- * wallpaper, which an app cannot read, so the lanes are a grey that reads on light and dark bars.
+ * wallpaper, which an app cannot read, so the P is a grey that reads on light and dark bars.
  */
 const MENU_BAR_GREY: [number, number, number] = [142, 142, 147];
 
@@ -700,7 +699,6 @@ function paintTray(): void {
   if (still) {
     if (trayTimer) clearInterval(trayTimer);
     trayTimer = undefined;
-    // a held dot at its largest, the others at rest
     tray.setImage(trayImage({ phase: 0.125, working: false, attention }, count));
     return;
   }
