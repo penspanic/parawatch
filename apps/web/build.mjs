@@ -25,6 +25,6 @@ fs.writeFileSync("dist/sw.js", fs.readFileSync("src/sw.js", "utf8").replace("__V
 fs.copyFileSync("../../packages/panel/panel.css", "dist/panel.css");
 fs.copyFileSync("../../packages/panel/theme.css", "dist/theme.css");
 // the app icon, drawn by the desktop app's code: a full square, as a home screen cuts its own corners
-const art = await esbuild.build({ entryPoints: ["../desktop/src/art.ts"], bundle: true, write: false, platform: "node", format: "esm" });
+const art = await esbuild.build({ absWorkingDir: process.cwd(), entryPoints: ["../desktop/src/art.ts"], bundle: true, write: false, platform: "node", format: "esm" });
 const { artPng } = await import(`data:text/javascript;base64,${Buffer.from(art.outputFiles[0].contents).toString("base64")}`);
 fs.writeFileSync("dist/icon.png", artPng("phone", 512));
