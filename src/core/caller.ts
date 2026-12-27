@@ -52,14 +52,14 @@ export function nearestAgent(table: ProcessTable, from: number, claudePid?: numb
 }
 
 /** Every process with its parent and command line; empty when they cannot be read (a sandbox). */
-export function processTable(platform: NodeJS.Platform = process.platform): ProcessTable {
+export function processTable(platform: NodeJS.Platform = process.platform, waitMs = 10_000): ProcessTable {
   const out: ProcessTable = new Map();
   try {
     if (platform === "win32") {
       const json = execFileSync(
         "powershell.exe",
         ["-NoProfile", "-NonInteractive", "-Command", "Get-CimInstance Win32_Process | Select-Object ProcessId,ParentProcessId,Name,CommandLine | ConvertTo-Json -Compress"],
-        { encoding: "utf8", timeout: 10_000, maxBuffer: 64 * 1024 * 1024, stdio: ["ignore", "pipe", "ignore"], windowsHide: true },
+        { encoding: "utf8", timeout: waitMs, maxBuffer: 64 * 1024 * 1024, stdio: ["ignore", "pipe", "ignore"], windowsHide: true },
       );
       const rows = JSON.parse(json) as { ProcessId: number; ParentProcessId: number; Name?: string; CommandLine?: string | null }[] | object;
       for (const r of Array.isArray(rows) ? rows : [rows]) {
