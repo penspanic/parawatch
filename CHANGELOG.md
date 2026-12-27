@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- The lists have icons: For you, To do, Running, Waiting on others, Done today and Past cards. On the phone the icon takes the number's place, and the number stands at its shoulder.
+
 ## 0.4.8 (2026-12-27)
 
 - **Past cards**: every closed card can be read again, under the day it was closed on and with what you answered. Search looks in everything a card says, and one project can be picked. In the inbox it is under Done today, on the phone at the end of Done.
