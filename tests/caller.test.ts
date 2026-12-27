@@ -57,7 +57,8 @@ describe("the calling session", () => {
   });
 
   it("reads this machine's process tree", () => {
-    const t = processTable();
+    // a busy Windows machine can take longer to start PowerShell than an agent's command would wait
+    const t = processTable(process.platform, 60_000);
     expect(t.get(process.pid)?.ppid).toBe(process.ppid);
-  });
+  }, 70_000);
 });

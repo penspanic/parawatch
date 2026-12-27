@@ -47,6 +47,18 @@ npm run dev -- status
 npm start -w @parawatch/desktop
 ```
 
+## Using main before a release
+
+A release goes to everyone, so not every change gets one. The owner puts main on their own machines with one command; on a Mac with a Developer ID it works for anyone:
+
+```
+MAC_IDENTITY="Your Name (TEAMID)" apps/desktop/scripts/install-main.sh my-pc
+```
+
+It builds main, installs the app and the command line on this Mac and on each Windows PC named by its ssh host, and starts the app again. The version says what it is (`0.4.11-dev.202612280012`), and the next release replaces it like any update. The app updates itself only to releases signed with the same Developer ID, so on a Mac with another one, download the next release by hand.
+
+The phone web app needs no release either: run the Deploy workflow from main with `web` on.
+
 ## Rules
 
 - **English everywhere.** Code, comments, commit messages, docs, test data.
