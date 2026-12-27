@@ -362,6 +362,75 @@
   width: 12px;
   height: 12px;
 }
+.pw-pasthead > .pw-listhead > .pw-mid {
+  margin-left: auto;
+  font-variant-numeric: tabular-nums;
+}
+.pw-find {
+  display: flex;
+  gap: 8px;
+  padding: 0 18px 10px;
+}
+.pw-find > label {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+}
+.pw-find .pw-icon {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 9px;
+  display: flex;
+  align-items: center;
+  color: var(--dim);
+  pointer-events: none;
+}
+.pw-find .pw-icon svg {
+  width: 14px;
+  height: 14px;
+}
+.pw-panel .pw-find :is(input, select) {
+  box-sizing: border-box;
+  height: 32px;
+  margin: 0;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--raised);
+  color: var(--ink);
+  font: inherit;
+  font-size: 13px;
+}
+.pw-panel .pw-find input {
+  width: 100%;
+  padding: 0 8px 0 30px;
+}
+.pw-panel .pw-find select {
+  flex: none;
+  width: 128px;
+  padding: 0 6px;
+}
+.pw-panel.is-narrow .pw-find input {
+  /* a phone zooms into a field with smaller text */
+  font-size: 16px;
+}
+.pw-panel .pw-older {
+  display: block;
+  width: 100%;
+  padding: 14px 10px;
+  text-align: left;
+  font-size: 13px;
+  color: var(--mid);
+}
+.pw-older .pw-icon svg {
+  width: 13px;
+  height: 13px;
+  margin-left: 4px;
+  vertical-align: -2px;
+}
+.pw-panel .pw-older:hover {
+  color: var(--ink);
+}
 .pw-list {
   position: relative;
   flex: 1;

@@ -3,13 +3,15 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { layoutMedia } from "../src/gallery";
 import { Panel, type PanelHost } from "../src/panel";
 import { spanLabel } from "../src/timeline";
-import type { Backend, Card, DeployView, InboxThread, IssueView, NewsItem, PrView, Run, Snapshot } from "../src/types";
+import type { Backend, Card, DeployView, InboxThread, IssueView, NewsItem, PastQuery, PrView, Run, Snapshot } from "../src/types";
+import { pastCards } from "../../../src/core/past.js";
 
 /**
  * The panel as the human sees it: a snapshot goes in, and the lists, counts and buttons that
  * come out are checked in the DOM. Layout and color are left to the harness.
  */
-const NOW = Date.now();
+// noon, so what happened an hour or two ago happened today at whatever hour the tests run
+const NOW = new Date().setHours(12, 0, 0, 0);
 const ago = (min: number) => new Date(NOW - min * 60_000).toISOString();
 
 function card(over: Partial<Card> & Pick<Card, "id" | "title">): Card {
@@ -82,6 +84,7 @@ const key = (k: string, over: KeyboardEventInit = {}) => document.dispatchEvent(
 const tick = (ms = 0) => new Promise((r) => setTimeout(r, ms));
 
 beforeEach(() => {
+  vi.setSystemTime(NOW);
   document.body.innerHTML = '<div id="panel"></div>';
   root = document.getElementById("panel")!;
   width(1400);
@@ -436,6 +439,106 @@ describe("the inbox", () => {
     }
     click();
     expect(backend.targetMenu).toHaveBeenLastCalledWith("/c/b.png", { label: "Copy Image", run: expect.any(Function) });
+  });
+
+  it("done today is what ended today, all of it", () => {
+    const now = new Date();
+    const at = (h: number) => new Date(now.getTime() - h * 3_600_000).toISOString();
+    const many = Array.from({ length: 30 }, (_, i) => card({ id: `d${i}`, title: `Done ${i}?`, status: "closed", closedAt: now.toISOString() }));
+    mount(snapshot({ cards: [...many, card({ id: "old", title: "Two days ago?", status: "closed", closedAt: at(48) })] }));
+    expect(count("done")).toBe("30");
+    open("done");
+    expect(row("card:old")).toBeNull();
+    // closed without a word from the human
+    expect($(".pw-list .pw-item-top b")?.textContent).toBe("Closed");
+  });
+
+  describe("past cards", () => {
+    const answered = (over: Partial<Card> & Pick<Card, "id" | "title">) => card({ status: "closed", ...over });
+    const day = (n: number) => new Date(new Date().setHours(12, 0, 0, 0) - n * 86_400_000).toISOString();
+    const all = [
+      answered({ id: "p1", title: "Which ending?", project: "game", options: ["Top box: full", "Side box"], closedAt: day(1), answers: [{ seq: 1, at: day(1), by: "human", choice: 1, comment: "to the rim" }] }),
+      answered({ id: "p2", title: "Sign in?", closedAt: day(1), dismissed: true }),
+      answered({ id: "p3", title: "Old name?", closedAt: "2020-03-04T12:00:00Z" }),
+    ];
+    const ask = () => (backend.past = vi.fn(async (q: PastQuery) => pastCards(all, q)));
+
+    it("lists them by day with what was answered, and opens one", async () => {
+      ask();
+      mount(snapshot());
+      open("past");
+      expect($(".pw-list")?.textContent).toContain("Loading");
+      await vi.waitFor(() => expect($$(".pw-list .pw-item")).toHaveLength(3));
+      expect(texts(".pw-group-head")).toEqual(["Yesterday", "Wed, Mar 4, 2020"]);
+      expect(row("card:p1")?.querySelector(".pw-item-sub")?.textContent).toBe("Top box · to the rim");
+      expect(texts(".pw-list .pw-item-top b")).toEqual(["Answered", "Dismissed", "Closed"]);
+      pick("card:p1");
+      expect(detail().textContent).toContain("Which ending?");
+      expect(detail().textContent).toContain("to the rim");
+    });
+
+    it("searches once the typing stops, keeps the open card, and says when nothing has the words", async () => {
+      const past = ask();
+      mount(snapshot());
+      open("past");
+      await vi.waitFor(() => expect($$(".pw-list .pw-item")).toHaveLength(3));
+      pick("card:p2");
+      const type = (text: string) => {
+        const f = $<HTMLInputElement>(".pw-find input")!;
+        f.value = text;
+        f.dispatchEvent(new Event("input", { bubbles: true }));
+      };
+      past.mockClear();
+      type("r");
+      type("rim");
+      await vi.waitFor(() => expect(texts(".pw-list .pw-item-title")).toEqual(["Which ending?"]));
+      expect(past).toHaveBeenCalledTimes(1);
+      expect(detail().textContent).toContain("Sign in?");
+      type("nowhere");
+      await vi.waitFor(() => expect($(".pw-nothing")?.textContent).toBe("No card with “nowhere”"));
+    });
+
+    it("keeps to a project", async () => {
+      const past = ask();
+      mount(snapshot());
+      open("past");
+      await vi.waitFor(() => expect(texts(".pw-find option")).toEqual(["Every project", "app (2)", "game (1)"]));
+      const s = $<HTMLSelectElement>(".pw-find select")!;
+      s.value = "game";
+      s.dispatchEvent(new Event("change", { bubbles: true }));
+      await vi.waitFor(() => expect(texts(".pw-list .pw-item-title")).toEqual(["Which ending?"]));
+      await vi.waitFor(() => expect(past).toHaveBeenLastCalledWith({ text: "", project: "game", limit: 100 }));
+    });
+
+    it("brings older ones on asking, and a card a link names", async () => {
+      const many = Array.from({ length: 150 }, (_, i) => answered({ id: `m${i}`, title: `Card ${i}?`, closedAt: day(i + 1) }));
+      backend.past = vi.fn(async (q: PastQuery) => pastCards(many, q));
+      const p = mount(snapshot());
+      open("past");
+      await vi.waitFor(() => expect($(".pw-older")?.textContent).toBe("50 older"));
+      $(".pw-older")!.click();
+      await vi.waitFor(() => expect($$(".pw-list .pw-item")).toHaveLength(150));
+      expect($(".pw-older")).toBeNull();
+      open("you");
+      p.focusCard("m149");
+      await vi.waitFor(() => expect(detail().textContent).toContain("Card 149?"));
+    });
+
+    it("is reached from Done on a phone", async () => {
+      ask();
+      width(380);
+      mount(snapshot());
+      expect($('[data-view="past"]')).toBeNull();
+      open("done");
+      button("Past cards")!.click();
+      await vi.waitFor(() => expect($$(".pw-list .pw-item")).toHaveLength(3));
+      expect($('[data-view="done"]')?.getAttribute("aria-current")).toBe("page");
+    });
+
+    it("has no entry where the host cannot look them up", () => {
+      mount(snapshot());
+      expect($('[data-view="past"]')).toBeNull();
+    });
   });
 
   it("a card its agent left comes back to be answered again or dismissed; one from long ago is folded", () => {
@@ -1028,7 +1131,8 @@ describe("an agent's pull request waiting on the human", () => {
   });
 
   it("is marked new until it has been on screen in the window in front, then stays as it is", async () => {
-    vi.useFakeTimers();
+    vi.useRealTimers();
+    vi.useFakeTimers({ now: NOW });
     const focus = vi.spyOn(document, "hasFocus").mockReturnValue(true);
     try {
       backend.prsSeen = vi.fn(async () => {});

@@ -5,8 +5,6 @@ export type Theme = "system" | "light" | "dark";
 export const THEMES: Theme[] = ["system", "light", "dark"];
 /** how far back the agents list reaches, in hours */
 export const SINCE_HOURS = [1, 3, 6, 12, 24];
-/** how many closed cards stay readable; 0 keeps none */
-export const KEEP_CLOSED = [0, 10, 20, 50];
 
 export interface Prefs {
   /** follow the system's light or dark appearance, or keep one */
@@ -14,7 +12,6 @@ export interface Prefs {
   notify: boolean;
   openAtLogin: boolean;
   sinceHours: number;
-  keepClosed: number;
   /** look for a new version now and then, download it, and offer a restart */
   checkUpdates: boolean;
   /** show each service's own site icon, fetched from its site; off means no fetches at all */
@@ -95,8 +92,6 @@ export function validPref<K extends keyof Prefs>(key: K, value: unknown): value 
       return typeof value === "boolean";
     case "sinceHours":
       return SINCE_HOURS.includes(value as number);
-    case "keepClosed":
-      return KEEP_CLOSED.includes(value as number);
     case "runTitles":
       return RUN_TITLES.includes(value as RunTitles);
     default:

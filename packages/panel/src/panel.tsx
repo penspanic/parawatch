@@ -9,10 +9,10 @@ import { h, render } from "preact";
 import { fly, morph, ring, settle, spots } from "./motion";
 import { isLeft } from "../../../src/core/needs.js";
 import { drawShot, type Shot } from "./shot";
-import { allNeeds, doneItems, inProject, needItem, runningItems, todoItems, waitingItems, type Item, type View, VIEWS } from "./model";
+import { allNeeds, doneItems, inProject, needItem, pastItems, runningItems, todoItems, waitingItems, type Item, type View, VIEWS } from "./model";
 import type { GalleryContext } from "./gallery";
 import { runLabelText, type RunTitles } from "./runTitle";
-import type { Backend, Card, Reply, Run, Snapshot } from "./types";
+import type { Backend, Card, PastCards, Reply, Run, Snapshot } from "./types";
 import { App } from "./views";
 
 /** What the panel needs from its host (the desktop app, the phone, or the harness page). */
@@ -48,6 +48,10 @@ const SEEN_AFTER_MS = 2000;
 const LINGER_MS = 1800;
 /** a handled row the next snapshots still carry comes back after this long */
 const GONE_MS = 15_000;
+/** past cards come this many at a time */
+const PAST_PAGE = 100;
+/** a search waits this long for the next letter */
+const TYPING_MS = 150;
 
 const LAYOUT_KEY = "parawatch:layout";
 const SPAN_KEY = "parawatch:chart-span";
@@ -113,6 +117,17 @@ export class Panel {
   confirm = new Map<string, "approved" | "rejected">();
   /** the Codex run whose conversation shows, kept when a snapshot no longer lists it */
   held?: Run;
+  /** closed cards as last looked up, and what for */
+  past?: PastCards;
+  pastText = "";
+  pastError?: string;
+  private pastLimit = PAST_PAGE;
+  /** counts the lookups, so a slow one does not replace a later one */
+  private pastAsk = 0;
+  private pastTimer?: ReturnType<typeof setTimeout>;
+  private lastClosed = "";
+  /** the card last read, so it stays when no list carries it any more */
+  private kept?: Card;
   reloading = false;
   runTitles: RunTitles = "both";
   /** counts up when the host's own controls have to be drawn again */
@@ -171,6 +186,11 @@ export class Panel {
   update(snapshot: Snapshot | undefined, error?: string): void {
     if (snapshot) this.snapshot = snapshot;
     this.error = error;
+    const closed = (snapshot?.cards ?? []).filter((c) => c.status === "closed").map((c) => c.id).join();
+    if (snapshot && closed !== this.lastClosed) {
+      this.lastClosed = closed;
+      if (this.view === "past") this.lookUp();
+    }
     if (this.pressing) {
       this.stale = true;
       return;
@@ -219,8 +239,17 @@ export class Panel {
             ? runningItems(s, this.nameOf)
             : view === "waiting"
               ? waitingItems(s)
-              : doneItems(s);
+              : view === "past"
+                ? pastItems(this.past?.cards ?? [])
+                : doneItems(s);
     return all.filter((i) => (view === "you" || view === "todo" ? !this.gone.has(i.key) : true) && (!project || inProject(i.project, project)));
+  }
+
+  /** A card, open or closed. */
+  card(id: string): Card | undefined {
+    const c = this.snapshot?.cards.find((x) => x.id === id) ?? this.past?.cards.find((x) => x.id === id);
+    if (c) this.kept = c;
+    return c ?? (this.kept?.id === id ? this.kept : undefined);
   }
 
   /** How many of what needs the human also counts in the badge. */
@@ -295,16 +324,73 @@ export class Panel {
 
   setView(v: View): void {
     if (v === this.view && !(this.size === "narrow" && this.sel)) return;
-    this.dir = VIEWS.indexOf(v) >= VIEWS.indexOf(this.view) ? 1 : -1;
+    const order = [...VIEWS, "past"];
+    this.dir = order.indexOf(v) >= order.indexOf(this.view) ? 1 : -1;
     this.view = v;
     this.sel = undefined;
     this.armed = undefined;
+    if (v === "past") this.lookUp();
     this.draw();
   }
 
+  /** Show only this project, or every one again. */
   setProject(p: string | undefined): void {
     this.project = p === this.project ? undefined : p;
     this.sel = undefined;
+    if (this.view === "past") {
+      this.pastLimit = PAST_PAGE;
+      this.lookUp();
+    }
+    this.draw();
+  }
+
+  // ---------------------------------------------------------------- closed cards
+
+  searchPast(text: string): void {
+    this.pastText = text;
+    this.pastLimit = PAST_PAGE;
+    this.lookUp(TYPING_MS);
+    this.draw();
+  }
+
+  /** The next ones back, once the last lookup is in. */
+  olderPast(): void {
+    if (!this.past || this.past.cards.length < this.pastLimit) return;
+    this.pastLimit += PAST_PAGE;
+    this.lookUp();
+  }
+
+  private lookUp(wait = 0): void {
+    const ask = this.backend.past;
+    if (!ask) return;
+    if (this.pastTimer) clearTimeout(this.pastTimer);
+    const n = ++this.pastAsk;
+    this.pastTimer = setTimeout(() => {
+      ask({ text: this.pastText, project: this.project, limit: this.pastLimit })
+        .then((got) => ({ got, err: undefined }), (e: unknown) => ({ got: this.past, err: said(e) }))
+        .then(({ got, err }) => {
+          if (n !== this.pastAsk) return;
+          this.past = got;
+          this.pastError = err;
+          if (this.pressing) this.stale = true;
+          else this.draw();
+        });
+    }, wait);
+  }
+
+  /** Bring up a card that closed too long ago to be in the snapshot. */
+  private async findPast(id: string): Promise<void> {
+    const got = await this.backend.past?.({ text: id, limit: 5000 }).catch(() => undefined);
+    const c = got?.cards.find((x) => x.id === id);
+    if (!c) return;
+    this.kept = c;
+    this.project = undefined;
+    this.view = "past";
+    this.pastText = id;
+    this.pastLimit = PAST_PAGE;
+    this.lookUp();
+    this.sel = `card:${id}`;
+    this.armed = undefined;
     this.draw();
   }
 
@@ -378,7 +464,7 @@ export class Panel {
 
   /** Bring one card up, wherever it is listed. */
   focusCard(id: string): void {
-    this.reveal(`card:${id}`);
+    if (!this.reveal(`card:${id}`)) void this.findPast(id);
   }
 
   /**

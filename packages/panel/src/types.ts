@@ -1,9 +1,12 @@
 // Shapes shared with the CLI come straight from its source; the rest is the panel's own.
 import type { Card, Snapshot } from "../../../src/core/types.js";
 import type { ChatState } from "../../../src/core/chatTypes.js";
+import type { PastCards, PastQuery } from "../../../src/core/past.js";
 
 export type { ChatItem, ChatSettings, ChatState, ChatView } from "../../../src/core/chatTypes.js";
 export type { Answer, Card, CardKind, CardRound, Comment, DeployView, InboxThread, IssueView, Listener, NewsItem, PrView, Project, Run, RunState, Snapshot } from "../../../src/core/types.js";
+
+export type { PastCards, PastQuery } from "../../../src/core/past.js";
 
 /** One line of `parawatch watch`. */
 export interface PwEvent {
@@ -24,6 +27,8 @@ export interface Reply {
 /** Everything the panel needs from the outside world. The plugin uses the CLI; the harness fakes it. */
 export interface Backend {
   snapshot(): Promise<Snapshot>;
+  /** Look closed cards up, as far back as they go. Hosts without it show only today's. */
+  past?(q: PastQuery): Promise<PastCards>;
   answer(card: string, reply: Reply): Promise<void>;
   /** Open the agent session behind a card (or a session id); resolves to what happened. */
   goto(target: string): Promise<string>;

@@ -9,6 +9,7 @@
  * small files once (a device file is a few hundred bytes), which also finds the listener files.
  */
 import { mergeLogs, parseEventLines, stampFor } from "../../../src/core/log.js";
+import { closedSince, dayStart, pastCards, type PastCards, type PastQuery } from "../../../src/core/past.js";
 import { cardFiles, fold, type State } from "../../../src/core/state.js";
 import { deployViews } from "../../../src/core/deployViews.js";
 import type { Card, Listener, PwEvent, Run, Snapshot } from "../../../src/core/types.js";
@@ -22,7 +23,6 @@ const ACTIVITY_MINUTES = 24 * 60;
 const LISTENER_GONE_MS = 3 * 60_000;
 const DEVICE_EVERY_MS = 10 * 60_000;
 const WAIT_S = 25;
-const CLOSED_KEPT = 30;
 const DEVICE = /^[a-z0-9][a-z0-9-]{0,31}$/;
 
 /** Where the phone keeps its few things: `localStorage` in the app, a map in tests. */
@@ -455,18 +455,22 @@ export class Space {
     }
   }
 
+  /** Closed cards, as far back as they go. */
+  past(q: PastQuery): PastCards {
+    const found = pastCards(this.state().cards.values(), q);
+    return { ...found, cards: found.cards.map((c) => this.withMissing(c)) };
+  }
+
+  private withMissing(c: Card): Card {
+    const missing = cardFiles(c).filter((f) => !/^[a-z][a-z0-9+.-]*:\/\//i.test(f) && !this.reachable(f, c.dev));
+    return missing.length ? { ...c, missing } : c;
+  }
+
   snapshot(): Snapshot {
     const now = this.now();
     const state = this.state();
     const all = [...state.cards.values()];
-    const closed = all
-      .filter((c) => c.status === "closed")
-      .sort((a, b) => (b.closedAt ?? "").localeCompare(a.closedAt ?? ""))
-      .slice(0, CLOSED_KEPT);
-    const cards: Card[] = [...all.filter((c) => c.status !== "closed"), ...closed].map((c) => {
-      const missing = cardFiles(c).filter((f) => !/^[a-z][a-z0-9+.-]*:\/\//i.test(f) && !this.reachable(f, c.dev));
-      return missing.length ? { ...c, missing } : c;
-    });
+    const cards: Card[] = [...all.filter((c) => c.status !== "closed"), ...closedSince(all, dayStart(now))].map((c) => this.withMissing(c));
     const runs: Run[] = [];
     for (const d of this.devices()) {
       if (d === this.device) continue;
