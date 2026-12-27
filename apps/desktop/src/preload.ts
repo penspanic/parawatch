@@ -13,6 +13,7 @@ function on<T>(channel: string, fn: Listener<T>): () => void {
 
 const api = {
   snapshot: () => ipcRenderer.invoke("pw:snapshot"),
+  past: (q: unknown) => ipcRenderer.invoke("pw:past", q),
   refresh: () => ipcRenderer.invoke("pw:refresh"),
   reload: () => ipcRenderer.invoke("pw:reload") as Promise<void>,
   platform: process.platform,

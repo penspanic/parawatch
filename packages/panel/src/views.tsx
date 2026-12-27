@@ -1,6 +1,6 @@
 /** The two layouts, and the lists in them. */
 import type { JSX } from "preact";
-import { useLayoutEffect, useRef } from "preact/hooks";
+import { useEffect, useLayoutEffect, useRef } from "preact/hooks";
 import { projectOf } from "../../../src/core/needs.js";
 import { Age, Bars, Count, Icon, lateBy, SiteIcon } from "./bits";
 import { Detail } from "./detail";
@@ -10,7 +10,7 @@ import type { Layout, Panel } from "./panel";
 import { type Lane, Scene } from "./scene";
 import { Timeline } from "./timeline";
 
-const VIEW_WORD: Record<View, string> = { you: "For you", todo: "To do", running: "Running", waiting: "Waiting on others", done: "Done today" };
+const VIEW_WORD: Record<View, string> = { you: "For you", todo: "To do", running: "Running", waiting: "Waiting on others", done: "Done today", past: "Past cards" };
 const VIEW_SHORT: Record<View, string> = { ...VIEW_WORD, waiting: "Waiting", done: "Done" };
 
 export function App({ p }: { p: Panel }): JSX.Element {
@@ -44,7 +44,7 @@ export function App({ p }: { p: Panel }): JSX.Element {
     <div class={`pw-frame is-inbox${rail ? " has-rail" : ""}${rail && p.railFolded ? " is-rail-folded" : ""}`}>
       <Side p={p} />
       <div class="pw-listcol">
-        <ListHead p={p} />
+        {p.view === "past" ? <PastHead p={p} /> : <ListHead p={p} />}
         <Trouble p={p} />
         <List p={p} view={p.view} />
       </div>
@@ -99,13 +99,20 @@ function Nav({ p, short }: { p: Panel; short?: boolean }): JSX.Element {
     <nav class={short ? "pw-tabs" : "pw-nav"} aria-label="Lists">
       {VIEWS.map((v) => {
         const n = viewCount(p, v);
+        // past cards are reached through what is done where there is no room for their own entry
+        const on = v === p.view || (!!short && v === "done" && p.view === "past");
         return (
-          <button key={v} data-view={v} class={v === p.view ? "is-on" : ""} aria-current={v === p.view ? "page" : undefined} onClick={() => p.setView(v)}>
+          <button key={v} data-view={v} class={on ? "is-on" : ""} aria-current={on ? "page" : undefined} onClick={() => p.setView(v)}>
             <span>{(short ? VIEW_SHORT : VIEW_WORD)[v]}</span>
             <Count n={n} cls={`${v === "you" && n ? (urgent ? "is-you" : "is-seen") : ""}${n ? "" : " is-zero"}`} />
           </button>
         );
       })}
+      {!short && p.backend.past ? (
+        <button data-view="past" class={p.view === "past" ? "is-on" : ""} aria-current={p.view === "past" ? "page" : undefined} onClick={() => p.setView("past")}>
+          <span>{VIEW_WORD.past}</span>
+        </button>
+      ) : null}
     </nav>
   );
 }
@@ -154,6 +161,50 @@ function ListHead({ p }: { p: Panel }): JSX.Element {
       ) : null}
     </div>
   );
+}
+
+/** Where past cards are looked up: by any word on them, and by project. */
+function PastHead({ p }: { p: Panel }): JSX.Element {
+  const found = p.past?.projects ?? [];
+  const projects = p.project && !found.some((x) => x.name === p.project) ? [{ name: p.project, n: 0 }, ...found] : found;
+  return (
+    <div class="pw-pasthead">
+      <div class="pw-top pw-listhead">
+        <h2>{VIEW_WORD.past}</h2>
+        {p.past ? <span class="pw-mid">{p.past.total.toLocaleString("en-US")}</span> : null}
+      </div>
+      <div class="pw-find">
+        <label>
+          <Icon p={p} name="search" />
+          <input type="search" placeholder="Search" aria-label="Search past cards" value={p.pastText} onInput={(e) => p.searchPast(e.currentTarget.value)} />
+        </label>
+        <select aria-label="Project" value={p.project ?? ""} onChange={(e) => p.setProject(e.currentTarget.value || undefined)}>
+          <option value="">Every project</option>
+          {projects.map((x) => (
+            <option key={x.name} value={x.name}>{`${x.name} (${x.n})`}</option>
+          ))}
+        </select>
+      </div>
+    </div>
+  );
+}
+
+/** The end of the past cards that are here: coming into view, it brings the next ones. */
+function Older({ p }: { p: Panel }): JSX.Element | null {
+  const ref = useRef<HTMLButtonElement>(null);
+  const here = p.past?.cards.length ?? 0;
+  const left = (p.past?.total ?? 0) - here;
+  useEffect(() => {
+    if (!ref.current || typeof IntersectionObserver === "undefined") return;
+    const io = new IntersectionObserver((es) => es.some((e) => e.isIntersecting) && p.olderPast(), { rootMargin: "400px" });
+    io.observe(ref.current);
+    return () => io.disconnect();
+  }, [here, left > 0]);
+  return left > 0 ? (
+    <button class="pw-older" ref={ref} onClick={() => p.olderPast()}>
+      {`${left.toLocaleString("en-US")} older`}
+    </button>
+  ) : null;
 }
 
 /** What stops news from coming in: GitHub that is not read, or a command line that does not answer. */
@@ -215,6 +266,10 @@ function List({ p, view }: { p: Panel; view: View }): JSX.Element {
     }
     placed.current = on ? view : undefined;
   });
+  // another search starts from its newest card
+  useLayoutEffect(() => {
+    if (view === "past") box.current!.scrollTop = 0;
+  }, [p.pastText, p.project]);
   const groups: { name?: string; items: Item[] }[] = [];
   for (const i of items) {
     const last = groups[groups.length - 1];
@@ -246,18 +301,27 @@ function List({ p, view }: { p: Panel; view: View }): JSX.Element {
           </div>
         );
       })}
+      {view === "past" ? <Older p={p} /> : null}
+      {view === "done" && p.size === "narrow" && p.backend.past ? (
+        <button class="pw-older" onClick={() => p.setView("past")}>
+          {VIEW_WORD.past}
+          <Icon p={p} name="chevron-right" />
+        </button>
+      ) : null}
     </div>
   );
 }
 
 function Row({ p, i, view }: { p: Panel; i: Item; view: View }): JSX.Element {
   const on = p.sel === i.key;
+  // a long list that is only looked through: its rows do not glide, and the day is over them
+  const past = view === "past";
   return (
     <button
       class={`pw-item is-${i.tone}${on ? " is-on" : ""}${i.unseen ? " is-unseen" : ""}${p.busy.has(i.key) ? " is-busy" : ""}`}
       data-key={i.key}
-      data-flip={`${view}${p.project ?? ""}|${i.key}`}
-      data-morph={on && p.size === "narrow" ? undefined : i.key}
+      data-flip={past ? undefined : `${view}${p.project ?? ""}|${i.key}`}
+      data-morph={past || (on && p.size === "narrow") ? undefined : i.key}
       data-unseen={i.unseen ? i.pr!.key : undefined}
       aria-current={on ? "true" : undefined}
       onClick={() => p.select(i.key)}
@@ -266,7 +330,7 @@ function Row({ p, i, view }: { p: Panel; i: Item; view: View }): JSX.Element {
       <span class="pw-item-top">
         {i.verb ? <b>{i.verb}</b> : <span class={`pw-dot is-${i.tone}`} />}
         <span class="pw-one">{[i.project, i.num].filter(Boolean).join(" ")}</span>
-        <Age at={i.at} />
+        {past && i.at ? <time class="pw-age">{new Date(i.at).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" })}</time> : <Age at={i.at} />}
       </span>
       <span class="pw-item-title">{i.title}</span>
       {i.sub ? <span class="pw-item-sub pw-one">{i.sub}</span> : null}
@@ -279,10 +343,17 @@ const EMPTY: Record<View, string> = {
   todo: "Nothing to do",
   running: "No session is running",
   waiting: "Nothing waits on others",
-  done: "Nothing finished in the last day",
+  done: "Nothing finished today",
+  past: "No closed cards",
 };
 
 function Nothing({ p, view }: { p: Panel; view: View }): JSX.Element {
+  if (view === "past" && (p.pastError || !p.past || p.pastText.trim()))
+    return (
+      <div class="pw-nothing">
+        <p>{p.pastError ? `Past cards could not be read: ${p.pastError}` : p.past ? `No card with “${p.pastText.trim()}”${p.project ? ` in ${p.project}` : ""}` : "Loading…"}</p>
+      </div>
+    );
   return (
     <div class="pw-nothing">
       <p>{p.project ? `${EMPTY[view]} in ${p.project}` : EMPTY[view]}</p>
@@ -312,7 +383,7 @@ function Rest({ p }: { p: Panel }): JSX.Element {
     <div class="pw-rest">
       <div class="pw-head2">
         <h1>{p.view === "you" ? (p.items("you", null).length ? "Nothing in this project needs you" : "Nothing needs you") : VIEW_WORD[p.view]}</h1>
-        <p class="pw-mid">{[running(p), landed ? `${landed} pull request${landed === 1 ? "" : "s"} merged in the last day` : ""].filter(Boolean).join(", ")}</p>
+        <p class="pw-mid">{[running(p), landed ? `${landed} pull request${landed === 1 ? "" : "s"} merged today` : ""].filter(Boolean).join(", ")}</p>
       </div>
       <Lanes p={p} />
     </div>
@@ -466,7 +537,7 @@ function Narrow({ p }: { p: Panel }): JSX.Element {
             <Tools p={p} />
           </div>
           <Trouble p={p} />
-          {p.project ? <ListHead p={p} /> : null}
+          {p.view === "past" ? <PastHead p={p} /> : p.project ? <ListHead p={p} /> : null}
           <List p={p} view={p.view} />
           <Nav p={p} short />
         </>

@@ -16,7 +16,8 @@ import { markThreadRead, syncGithub } from "../../../src/core/github.js";
 import { desktopPidPath } from "../../../src/core/integrate.js";
 import { allowedSite, siteForPr } from "../../../src/core/sites.js";
 import { allAnswers, cardFiles } from "../../../src/core/state.js";
-import { snapshot as takeSnapshot } from "../../../src/core/snapshot.js";
+import { dayStart, type PastQuery } from "../../../src/core/past.js";
+import { past, snapshot as takeSnapshot } from "../../../src/core/snapshot.js";
 import { appendEvent, attachmentsDir, deviceName, homeDir, keepAttachment, sharedDir } from "../../../src/core/store.js";
 import { asksFor, decideDeploy } from "../../../src/core/deploys.js";
 import { readDevice, syncStatus, touchDevice } from "../../../src/core/sync.js";
@@ -25,7 +26,7 @@ import type { PwEvent, Snapshot } from "../../../src/core/types.js";
 import { artPng, trayPng, type TrayState } from "./art.js";
 import { logger, logPath } from "./logger.js";
 import { siteIcon } from "./siteIcons.js";
-import { KEEP_CLOSED, RUN_TITLES, SINCE_HOURS, THEMES, validPref, type AboutInfo, type Prefs, type Theme, type UpdateState } from "./prefs.js";
+import { RUN_TITLES, SINCE_HOURS, THEMES, validPref, type AboutInfo, type Prefs, type Theme, type UpdateState } from "./prefs.js";
 import { mediaResponse } from "./mediaResponse.js";
 import { alertFor, agentsWorking, appUpdateStep, combineAlerts, issueUrl, needsYou, newlyStuck, newlyYourTurn, summary, type Alert } from "./rules.js";
 import { readAppUpdateRequest, writeAppUpdateStatus } from "../../../src/core/appUpdate.js";
@@ -46,7 +47,7 @@ interface Settings extends Omit<Prefs, "openAtLogin"> {
   place?: { x: number; y: number; width: number; height: number };
 }
 
-const DEFAULTS: Settings = { sinceHours: 6, notify: true, theme: "system", keepClosed: 20, checkUpdates: true, serviceIcons: true, updateCli: true, remoteChat: false, runTitles: "both", wakeCodex: true };
+const DEFAULTS: Settings = { sinceHours: 6, notify: true, theme: "system", checkUpdates: true, serviceIcons: true, updateCli: true, remoteChat: false, runTitles: "both", wakeCodex: true };
 const REPO_URL = "https://github.com/penspanic/parawatch";
 /** builder.json's appId */
 const APP_ID = "io.github.penspanic.parawatch";
@@ -60,7 +61,6 @@ function loadSettings(): Settings {
     const s = { ...DEFAULTS, ...(JSON.parse(fs.readFileSync(settingsPath(), "utf8")) as Partial<Settings>) };
     if (!THEMES.includes(s.theme)) s.theme = DEFAULTS.theme;
     if (!SINCE_HOURS.includes(s.sinceHours)) s.sinceHours = DEFAULTS.sinceHours;
-    if (!KEEP_CLOSED.includes(s.keepClosed)) s.keepClosed = DEFAULTS.keepClosed;
     if (typeof s.notify !== "boolean") s.notify = DEFAULTS.notify;
     if (typeof s.checkUpdates !== "boolean") s.checkUpdates = DEFAULTS.checkUpdates;
     if (typeof s.serviceIcons !== "boolean") s.serviceIcons = DEFAULTS.serviceIcons;
@@ -211,7 +211,7 @@ function refresh(): void {
   wakeCodex();
   serveDeployAsks();
   try {
-    latest = takeSnapshot({ sinceHours: settings.sinceHours, closed: settings.keepClosed });
+    latest = takeSnapshot({ sinceHours: settings.sinceHours, closedSince: dayStart() });
     lastError = undefined;
     const alerts = [...newlyYourTurn(latest, turns), ...newlyStuck(latest, stuck)];
     if (stuckPrimed && settings.notify) for (const a of alerts) queueAlert(a);
@@ -747,7 +747,6 @@ function prefs(): Prefs {
     notify: settings.notify,
     openAtLogin: app.getLoginItemSettings().openAtLogin,
     sinceHours: settings.sinceHours,
-    keepClosed: settings.keepClosed,
     checkUpdates: settings.checkUpdates,
     serviceIcons: settings.serviceIcons,
     updateCli: settings.updateCli,
@@ -768,7 +767,7 @@ function setPref<K extends keyof Prefs>(key: K, value: unknown): void {
     saveSettings();
   }
   if (key === "theme") nativeTheme.themeSource = value as Theme;
-  if (key === "sinceHours" || key === "keepClosed" || key === "wakeCodex") refresh();
+  if (key === "sinceHours" || key === "wakeCodex") refresh();
   if (key === "checkUpdates") scheduleUpdates(settings.checkUpdates, onUpdate);
   if (key === "updateCli") keepCliInStep("turned on");
   if (win && !win.isDestroyed()) win.webContents.send("pw:prefs", prefs());
@@ -913,6 +912,7 @@ function registerIpc(): void {
     if (!latest) throw new Error(lastError ?? "no snapshot");
     return latest;
   });
+  ipcMain.handle("pw:past", (_e, q: PastQuery) => past(q));
   ipcMain.handle("pw:refresh", () => refresh());
   // the Refresh button: read GitHub now instead of at the next interval, at most every few seconds
   ipcMain.handle("pw:reload", async () => {

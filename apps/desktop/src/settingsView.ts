@@ -3,7 +3,7 @@
  * each with a switch or a segmented choice. Changes apply at once; there is nothing to save.
  */
 import { setIcon } from "@parawatch/panel";
-import { KEEP_CLOSED, SINCE_HOURS, type AboutInfo, type Prefs, type RunTitles, type Theme, type UpdateState } from "./prefs";
+import { SINCE_HOURS, type AboutInfo, type Prefs, type RunTitles, type Theme, type UpdateState } from "./prefs";
 import { updateLabel } from "./rules";
 
 interface Choice<T> {
@@ -101,14 +101,6 @@ export class SettingsView {
         SINCE_HOURS.map((h) => ({ value: h, label: `${h}h`, title: `Agents active in the last ${h} hour${h === 1 ? "" : "s"}` })),
         p.sinceHours,
         (v) => this.change("sinceHours", v),
-      ),
-    );
-    this.row(lists, "archive", "Closed cards", "Newest kept to open again", (c) =>
-      this.segmented(
-        c,
-        KEEP_CLOSED.map((n) => ({ value: n, label: n ? String(n) : "Off", title: n ? `Keep the ${n} newest closed cards` : "Keep none" })),
-        p.keepClosed,
-        (v) => this.change("keepClosed", v),
       ),
     );
 

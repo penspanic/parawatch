@@ -30,7 +30,7 @@ export function Detail({ p, k }: { p: Panel; k: string }): JSX.Element {
   const id = k.slice(at + 1);
   let body: JSX.Element | null = null;
   if (kind === "card") {
-    const c = s.cards.find((x) => x.id === id);
+    const c = p.card(id);
     body = c ? <CardDetail p={p} c={c} /> : null;
   } else if (kind === "pr") {
     const pr = s.prs?.find((x) => x.key === id);

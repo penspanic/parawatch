@@ -1,10 +1,12 @@
 /** What each part of the screen lists, as plain data worked out from a snapshot. */
 import { cardStart, isLeft, isReview, lastWord, LEFT_OLD_MS, needs, projectOf, todos, waitingPrs, type Need } from "../../../src/core/needs.js";
+import { dayStart } from "../../../src/core/past.js";
 import { inboxReason, newsWords } from "../../../src/core/words.js";
 import { clean } from "./tree";
 import type { Card, IssueView, Listener, NewsItem, PrView, Run, Snapshot } from "./types";
 
-export type View = "you" | "todo" | "running" | "waiting" | "done";
+export type View = "you" | "todo" | "running" | "waiting" | "done" | "past";
+/** The lists of what is going on now. `past` is the one the human looks things up in. */
 export const VIEWS: View[] = ["you", "todo", "running", "waiting", "done"];
 export type Tone = "you" | "go" | "bad" | "wait" | "rest";
 
@@ -141,8 +143,33 @@ export function waitingItems(s: Snapshot): Item[] {
 
 const ENDINGS: Partial<Record<string, string>> = { merged: "Merged", closed: "Closed", succeeded: "Deployed", failed: "Failed", rejected: "Rejected" };
 
-/** Pull requests that landed, cards that are done with, sessions that said they finished. Newest first. */
-export function doneItems(s: Snapshot): Item[] {
+/** How a closed card ended. */
+const endOf = (c: Card) => (c.dismissed ? "Dismissed" : [c, ...(c.rounds ?? [])].some((x) => x.answers.length) ? "Answered" : "Closed");
+
+/** What the human said last on a card, in a line. */
+function saidOn(c: Card): string {
+  const a = c.answers.at(-1);
+  if (!a) return "";
+  return clean([a.choice !== undefined ? c.options?.[a.choice - 1]?.split(/[:.]/)[0] : "", a.comment].filter(Boolean).join(" · "));
+}
+
+/** The day something happened on, as a heading. */
+export function dayName(at: string | undefined, now = Date.now()): string {
+  if (!at) return "Earlier";
+  const day = dayStart(Date.parse(at));
+  if (day === dayStart(now)) return "Today";
+  if (day === dayStart(Date.parse(dayStart(now)) - 1)) return "Yesterday";
+  const d = new Date(at);
+  return d.toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric", year: d.getFullYear() === new Date(now).getFullYear() ? undefined : "numeric" });
+}
+
+/** Closed cards under the day they were closed on, with what the human answered. */
+export function pastItems(cards: Card[], now = Date.now()): Item[] {
+  return cards.map((c) => cardItem(c, { verb: endOf(c), sub: saidOn(c) || clean(c.closeNote) || c.from || "", at: c.closedAt, group: dayName(c.closedAt, now) }));
+}
+
+/** What ended today: pull requests that landed, cards that are done with, sessions that said they finished. Newest first. */
+export function doneItems(s: Snapshot, now = Date.now()): Item[] {
   const out: Item[] = [];
   const told = new Set<string>();
   for (const n of s.news ?? []) {
@@ -152,11 +179,12 @@ export function doneItems(s: Snapshot): Item[] {
     out.push({ key: `news:${n.key}`, title: n.title ?? `${n.repo}#${n.number}`, verb, project: n.project ?? n.repo.split("/")[1], num: n.label ? undefined : `#${n.number}`, sub: n.sessionTitle ?? n.label ?? newsWords(n), at: n.at, tone: n.change === "failed" || n.change === "rejected" ? "bad" : n.change === "closed" ? "rest" : "go" });
   }
   for (const c of s.cards) {
-    if (c.status === "closed") out.push(cardItem(c, { verb: c.dismissed ? "Dismissed" : "Answered", at: c.closedAt ?? c.answers.at(-1)?.at }));
+    if (c.status === "closed") out.push(cardItem(c, { verb: endOf(c), at: c.closedAt ?? c.answers.at(-1)?.at }));
     else if (c.status === "answered" && !c.unrouted && !pickedUpLater(c) && !isLeft(c, s)) out.push(cardItem(c, { verb: "Answered", at: c.answers.at(-1)?.at }));
   }
   for (const r of s.runs) if (r.done && r.kind === "session") out.push({ key: `run:${r.id}`, title: clean(r.done), verb: "Finished", project: projectOf(r, s), sub: r.name ?? r.title, at: r.lastActivity, tone: "rest", run: r });
-  return out.sort((a, b) => (b.at ?? "").localeCompare(a.at ?? ""));
+  const today = dayStart(now);
+  return out.filter((i) => (i.at ?? "") >= today).sort((a, b) => (b.at ?? "").localeCompare(a.at ?? ""));
 }
 
 /** Runs that nothing on screen runs under. */

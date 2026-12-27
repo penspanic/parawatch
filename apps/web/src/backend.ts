@@ -49,6 +49,7 @@ export function phoneBackend(space: Space, openUrl: (url: string) => void, notic
 
   return {
     snapshot: async () => space.snapshot(),
+    past: async (q) => space.past(q),
 
     async answer(id: string, reply: Reply) {
       const c = card(id);

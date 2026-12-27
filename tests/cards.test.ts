@@ -8,7 +8,7 @@ import { addProject, answerCard, claimSession, closeCard, commentCard, editCard,
 import { codexThreadUrl, desktopSessionsDirs, desktopSessionUrl, findDesktopSession, inAppUrl, isCodexThread, resolveGoto, withRemote } from "../src/core/desktop.js";
 import type { Run } from "../src/core/types.js";
 import { attribute } from "../src/core/runs.js";
-import { recentlyClosed, snapshot } from "../src/core/snapshot.js";
+import { past, snapshot } from "../src/core/snapshot.js";
 import { fold } from "../src/core/state.js";
 import { eventsPath, readEvents } from "../src/core/store.js";
 import { parsePrRef } from "../src/core/github.js";
@@ -42,17 +42,17 @@ describe("cards", () => {
     expect(() => openCard({ kind: "decide", project: "demo", title: "x", options: ["a"], recommend: 2 })).toThrow(UserError);
   });
 
-  it("keeps the most recently closed cards in the snapshot only when asked", () => {
+  it("has the cards closed since a moment in the snapshot only when asked, and all of them on their own", () => {
     ask("one");
     ask("two");
     ask("three");
     closeCard("c1");
     closeCard("c2");
     expect(snapshot().cards.map((c) => c.id)).toEqual(["c3"]);
-    expect(snapshot({ closed: 1 }).cards.map((c) => c.id)).toHaveLength(2);
-    expect(snapshot({ closed: 10 }).cards.map((c) => c.id).sort()).toEqual(["c1", "c2", "c3"]);
-    const at = (id: string, closedAt: string) => ({ ...fold(readEvents()).cards.get(id)!, closedAt });
-    expect(recentlyClosed([at("c1", "2026-01-02"), at("c2", "2026-01-03")], 1).map((c) => c.id)).toEqual(["c2"]);
+    expect(snapshot({ closedSince: "2020-01-01" }).cards.map((c) => c.id).sort()).toEqual(["c1", "c2", "c3"]);
+    expect(snapshot({ closedSince: "2999-01-01" }).cards.map((c) => c.id)).toEqual(["c3"]);
+    expect(past({ limit: 10 }).cards.map((c) => c.id).sort()).toEqual(["c1", "c2"]);
+    expect(past({ limit: 1 })).toMatchObject({ cards: [{ status: "closed" }], total: 2 });
   });
 });
 

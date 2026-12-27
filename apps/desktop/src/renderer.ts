@@ -1,5 +1,5 @@
 import { Marked } from "marked";
-import { makeToast, Panel, setIcon, type Backend, type Reply, type Snapshot } from "@parawatch/panel";
+import { makeToast, Panel, setIcon, type Backend, type PastCards, type PastQuery, type Reply, type Snapshot } from "@parawatch/panel";
 import type { ParawatchApi } from "./preload";
 import { SettingsView } from "./settingsView";
 
@@ -44,6 +44,7 @@ const toast = makeToast(document.getElementById("toast")!);
 
 const backend: Backend = {
   snapshot: () => call(api.snapshot() as Promise<Snapshot>),
+  past: (q: PastQuery) => call(api.past(q) as Promise<PastCards>),
   answer: (card: string, reply: Reply) => call(api.answer(card, reply) as Promise<void>),
   goto: (target: string) => call(api.goto(target) as Promise<string>),
   hideRun: (id: string) => call(api.hideRun(id) as Promise<void>),

@@ -3,6 +3,7 @@ import path from "node:path";
 import { deployViews } from "./deployViews.js";
 import { inboxViews, issueViews, newsViews, prViews, keyOf, parsePrRef, readCache, githubConfig, githubFailing } from "./github.js";
 import { endedSessions, leadOf, linkPr, listeners, readState } from "./ops.js";
+import { closedSince, pastCards, type PastCards, type PastQuery } from "./past.js";
 import { knownRepos, projectRepo } from "./repos.js";
 import { collectRuns } from "./runs.js";
 import { cardFiles, type State } from "./state.js";
@@ -13,15 +14,13 @@ import { SCHEMA_VERSION, type Card, type Run, type Snapshot } from "./types.js";
 export type { Snapshot };
 
 /**
- * `closed`: also carry the most recently closed cards, newest first, so a panel can show them
- * again. Off by default; open and answered cards are always there.
+ * `closedSince`: also carry the cards closed since that moment, newest first, so a panel can show
+ * them again. Off by default; open and answered cards are always there, older ones come from `past`.
  *
  * GitHub is read from the last reading only; `syncGithub` refreshes it.
  */
-export function snapshot(opts: { sinceHours?: number; project?: string; closed?: number; keepRepeats?: boolean } = {}): Snapshot {
+export function snapshot(opts: { sinceHours?: number; project?: string; closedSince?: string; keepRepeats?: boolean } = {}): Snapshot {
   let state = readState();
-  const synced = syncedHere();
-  const me = deviceName();
   const runs = collectRuns(state, { sinceHours: opts.sinceHours ?? 6, project: opts.project, keepRepeats: opts.keepRepeats });
   if (linkCreatedPrs(runs, state)) state = readState();
   const all = [...state.cards.values()].filter((c) => !opts.project || c.project === opts.project);
@@ -32,23 +31,12 @@ export function snapshot(opts: { sinceHours?: number; project?: string; closed?:
     const to = lead(x.project);
     return to ? { ...x, lead: to } : { ...x, unrouted: true };
   };
-  const repoOf = new Map<string, string | undefined>();
-  const withRepo = (c: Card): Card => {
-    if (c.repo) return c;
-    if (!repoOf.has(c.project)) repoOf.set(c.project, projectRepo(state, c.project));
-    const repo = repoOf.get(c.project);
-    return repo ? { ...c, repo } : c;
-  };
-  const cards = [...all.filter((c) => c.status !== "closed"), ...recentlyClosed(all, opts.closed ?? 0)]
+  const { withRepo, withMissing } = asSeenHere(state);
+  const cards = [...all.filter((c) => c.status !== "closed"), ...(opts.closedSince ? closedSince(all, opts.closedSince) : [])]
     .map(withRepo)
     .map((c) => (c.status !== "closed" && c.session && ended(c.session) ? { ...c, ownerEnded: true } : c))
     .map((c) => (c.status !== "closed" && (!c.session || c.ownerEnded) ? route(c) : c))
-    .map((c) => {
-      const missing = notHere(cardFiles(c));
-      if (!missing.length) return c;
-      const away = c.dev && c.dev !== me ? missing.filter((f) => !synced(f)) : [];
-      return away.length ? { ...c, missing, away } : { ...c, missing };
-    });
+    .map(withMissing);
   quietAnsweredAsks(runs, all);
   const cache = readCache();
   const enabled = githubConfig().enabled && (cache.hosts === undefined ? false : cache.hosts.length > 0);
@@ -110,6 +98,35 @@ export function linkCreatedPrs(runs: Run[], state: State): boolean {
   return added;
 }
 
+/** Closed cards, as far back as they go, as this machine shows them. */
+export function past(q: PastQuery): PastCards {
+  const state = readState();
+  const { withRepo, withMissing } = asSeenHere(state);
+  const found = pastCards(state.cards.values(), q);
+  return { ...found, cards: found.cards.map(withRepo).map(withMissing) };
+}
+
+/** What this machine adds to a card: the repository its numbers refer to, and which of its files are not here. */
+function asSeenHere(state: State): { withRepo: (c: Card) => Card; withMissing: (c: Card) => Card } {
+  const synced = syncedHere();
+  const me = deviceName();
+  const repoOf = new Map<string, string | undefined>();
+  return {
+    withRepo: (c) => {
+      if (c.repo) return c;
+      if (!repoOf.has(c.project)) repoOf.set(c.project, projectRepo(state, c.project));
+      const repo = repoOf.get(c.project);
+      return repo ? { ...c, repo } : c;
+    },
+    withMissing: (c) => {
+      const missing = notHere(cardFiles(c));
+      if (!missing.length) return c;
+      const away = c.dev && c.dev !== me ? missing.filter((f) => !synced(f)) : [];
+      return away.length ? { ...c, missing, away } : { ...c, missing };
+    },
+  };
+}
+
 /** Files named by absolute path (on either system) that this machine does not have. */
 function notHere(targets: string[]): string[] {
   return targets.filter((t) => (path.isAbsolute(t) || /^[A-Za-z]:[\\/]/.test(t)) && !/^[a-z][a-z0-9+.-]*:\/\//i.test(t) && !fs.existsSync(t));
@@ -123,12 +140,4 @@ function quietAnsweredAsks(runs: Run[], cards: Card[]): void {
     const turn = r.lastPromptAt ?? "";
     if (cards.some((c) => c.status !== "closed" && c.session && r.id.startsWith(c.session) && (c.againAt ?? c.openedAt) >= turn)) r.asks = undefined;
   }
-}
-
-export function recentlyClosed(cards: Card[], keep: number): Card[] {
-  if (keep <= 0) return [];
-  return cards
-    .filter((c) => c.status === "closed")
-    .sort((a, b) => (b.closedAt ?? "").localeCompare(a.closedAt ?? ""))
-    .slice(0, keep);
 }

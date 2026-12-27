@@ -4,6 +4,7 @@ import { Marked } from "marked";
 import { Panel } from "../src/panel";
 import { setIcon } from "../src/icons";
 import { makeToast } from "../src/toast";
+import { pastCards } from "../../../src/core/past.js";
 import type { Backend, Card, ChatItem, ChatState, DeployView, InboxThread, IssueView, NewsItem, Reply, Snapshot } from "../src/types";
 
 const markdown = new Marked({ gfm: true, breaks: true });
@@ -572,8 +573,26 @@ const chat: NonNullable<Backend["chat"]> = {
   },
 };
 
+/** Months of closed cards, to scroll and search through. */
+const pastOnes: Card[] = Array.from({ length: 640 }, (_, i) => {
+  const at = new Date(Date.now() - (i * 3.7 + 20) * 3_600_000).toISOString();
+  const [title, options, comment] = [
+    ["Which ending for the shake box?", ["Top box: it falls in", "Side box"], "Fill it to the rim"],
+    ["Merge the login fix?", ["Merge", "Wait"], undefined],
+    ["Is the outline too thick on a phone?", undefined, "A bit. Take a third off and try it in the dark scene too, where it glows more than it should"],
+    ["간판 글자를 이 크기로 할까요?", ["지금 크기", "한 단계 크게"], "간판만 크게"],
+    ["Rename the export command?", ["export", "save-as"], undefined],
+  ][i % 5] as [string, string[] | undefined, string | undefined];
+  return {
+    id: `p${640 - i}`, kind: "decide", project: ["game", "app", "game", "site", "tools"][i % 5]!, title, options, body: "What changed, and what happens with each choice.", from: "Game Director",
+    openedAt: at, closedAt: at, status: "closed", comments: [], dismissed: i % 11 === 10 || undefined, closeNote: i % 3 ? "Done and merged" : undefined,
+    answers: i % 11 === 10 ? [] : [{ seq: 1, at, by: "human", choice: options ? (i % 2) + 1 : undefined, comment }],
+  };
+});
+
 const backend: Backend = {
   snapshot: load,
+  past: async (q) => pastCards([...cards, ...pastOnes], q),
   async answer(card: string, reply: Reply) {
     log(`answer ${card} ${JSON.stringify(reply)}`);
     const c = cards.find((x) => x.id === card);

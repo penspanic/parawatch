@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- **Past cards**: every closed card can be read again, under the day it was closed on and with what you answered. Search looks in everything a card says, and one project can be picked. In the inbox it is under Done today, on the phone at the end of Done.
+- Done today is what ended today, all of it. It showed the 20 cards closed last, so a busy day was cut short and a quiet one ran into the day before. The setting for how many closed cards to keep is gone with it.
+- A card closed without an answer says Closed, not Answered.
+
 ## 0.4.7 (2026-12-26)
 
 - Right click a comparison, or any picture or video of a card, to copy it as it is shown, names and all, and paste it to someone. Side by side copies all of them in one picture, the slider with its line where it is, and a video the frame it is at. The picture is drawn from the files, so it is as sharp as they are and has no buttons on it.
