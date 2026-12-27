@@ -3,6 +3,7 @@
 ## Unreleased
 
 - An agent that ends its turn with a question or pictures only in chat is asked to put them on a card, once, when you have not written to it for five minutes. The `Stop` hook you already have does it (see [docs/agents.md](docs/agents.md#waking-a-claude-code-session)); Claude Code sessions of registered projects only.
+- With one project picked, the count beside For you is amber only while something of that project is new. A card waiting in another project kept it amber, so it looked as if a pull request you had seen was still new. The dots beside the projects follow the same rule.
 
 ## 0.4.10 (2026-12-28)
 

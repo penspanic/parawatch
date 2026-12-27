@@ -1201,6 +1201,21 @@ describe("an agent's pull request waiting on the human", () => {
     }
   });
 
+  it("is amber for the project picked only while something of that project is new", () => {
+    const seen = pr({ number: 7, title: "Ready to merge", waitingOn: "merge", yourTurn: "merge", project: "app", seen: true });
+    mount(snapshot({ prs: [seen], cards: [card({ id: "c1", project: "game", title: "Ship it?" })] }));
+    const amber = () => $('[data-view="you"] .pw-count')!.classList.contains("is-you");
+    const side = (name: string) => $$<HTMLButtonElement>(".pw-projects button").find((b) => b.textContent!.startsWith(name))!;
+    const dot = (name: string) => side(name).querySelector(".pw-dot")!.classList.contains("is-you");
+    expect(amber()).toBe(true);
+    expect([dot("app"), dot("game")]).toEqual([false, true]);
+    // the card of the other project does not color the count of this one
+    side("app").click();
+    expect([count("you"), amber()]).toEqual(["1", false]);
+    side("game").click();
+    expect([count("you"), amber()]).toEqual(["1", true]);
+  });
+
   it("can be put off as not the human's, and brought back", async () => {
     backend.ignorePr = vi.fn(async () => {});
     mount(snapshot({ prs: [one, pr({ number: 9, title: "Theirs to merge", waitingOn: "merge", ignored: true, session: "s1" })] }));
