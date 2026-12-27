@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.4.8 (2026-12-27)
 
 - **Past cards**: every closed card can be read again, under the day it was closed on and with what you answered. Search looks in everything a card says, and one project can be picked. In the inbox it is under Done today, on the phone at the end of Done.
 - Done today is what ended today, all of it. It showed the 20 cards closed last, so a busy day was cut short and a quiet one ran into the day before. The setting for how many closed cards to keep is gone with it.
