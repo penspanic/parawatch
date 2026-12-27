@@ -12,6 +12,7 @@ import { Timeline } from "./timeline";
 
 const VIEW_WORD: Record<View, string> = { you: "For you", todo: "To do", running: "Running", waiting: "Waiting on others", done: "Done today", past: "Past cards" };
 const VIEW_SHORT: Record<View, string> = { ...VIEW_WORD, waiting: "Waiting", done: "Done" };
+const VIEW_ICON: Record<View, string> = { you: "user", todo: "square-check", running: "activity", waiting: "hourglass", done: "circle-check", past: "history" };
 
 export function App({ p }: { p: Panel }): JSX.Element {
   if (!p.snapshot)
@@ -103,6 +104,7 @@ function Nav({ p, short }: { p: Panel; short?: boolean }): JSX.Element {
         const on = v === p.view || (!!short && v === "done" && p.view === "past");
         return (
           <button key={v} data-view={v} class={on ? "is-on" : ""} aria-current={on ? "page" : undefined} onClick={() => p.setView(v)}>
+            <Icon p={p} name={VIEW_ICON[v]} />
             <span>{(short ? VIEW_SHORT : VIEW_WORD)[v]}</span>
             <Count n={n} cls={`${v === "you" && n ? (urgent ? "is-you" : "is-seen") : ""}${n ? "" : " is-zero"}`} />
           </button>
@@ -110,6 +112,7 @@ function Nav({ p, short }: { p: Panel; short?: boolean }): JSX.Element {
       })}
       {!short && p.backend.past ? (
         <button data-view="past" class={p.view === "past" ? "is-on" : ""} aria-current={p.view === "past" ? "page" : undefined} onClick={() => p.setView("past")}>
+          <Icon p={p} name={VIEW_ICON.past} />
           <span>{VIEW_WORD.past}</span>
         </button>
       ) : null}

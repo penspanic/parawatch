@@ -309,6 +309,21 @@
 .pw-panel .pw-nav button.is-dim {
   color: var(--dim);
 }
+.pw-nav .pw-icon {
+  color: var(--dim);
+  transition: color 140ms;
+}
+.pw-nav .pw-icon svg {
+  width: 16px;
+  height: 16px;
+}
+.pw-nav button:is(:hover, .is-on) .pw-icon {
+  color: inherit;
+}
+/* the dots stand under the middle of the icons, so both lists' names start on one line */
+.pw-projects .pw-dot {
+  margin: 0 4px;
+}
 .pw-nav .pw-count {
   margin-left: auto;
   font-size: 13px;
@@ -2083,6 +2098,7 @@
   background: var(--side);
 }
 .pw-panel .pw-tabs button {
+  position: relative;
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -2100,10 +2116,28 @@
   color: var(--ink);
   font-weight: 700;
 }
+.pw-tabs .pw-icon svg {
+  width: 21px;
+  height: 21px;
+  stroke-width: 1.8;
+}
+/* how many, at the icon's shoulder; the icon alone when there is nothing */
 .pw-tabs .pw-count {
-  order: -1;
-  font-size: 14px;
-  line-height: 18px;
+  position: absolute;
+  top: 3px;
+  left: calc(50% + 12px);
+  font-size: 12px;
+  line-height: 16px;
+}
+.pw-tabs .pw-count.is-zero {
+  display: none;
+}
+.pw-tabs .pw-count.is-you {
+  left: calc(50% + 6px);
+  padding: 0 5px;
+  font-size: 11px;
+  line-height: 16px;
+  box-shadow: 0 0 0 2px var(--side);
 }
 .is-narrow .pw-main {
   flex: 1;

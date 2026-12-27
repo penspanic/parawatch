@@ -99,7 +99,7 @@ describe("icons drawn in code", () => {
     expect(tray.some((v, i) => i % 4 === 3 && v === 255)).toBe(true);
   });
 
-  it("moves the tray dots only while agents work, and holds the one that needs you", () => {
+  it("runs the menu bar icon's lanes only while agents work, and swells the dot when something needs you", () => {
     const opaque = (px: Uint8Array) => px.filter((v, i) => i % 4 === 3 && v === 255).length;
     const idle = (phase: number) => draw("tray", 36, { phase, working: false, attention: false });
     expect(idle(0.3)).toEqual(idle(0.7));
@@ -109,6 +109,19 @@ describe("icons drawn in code", () => {
     expect(opaque(held)).toBeGreaterThan(opaque(idle(0.125)));
     const white = draw("tray", 36, TRAY_IDLE, [255, 255, 255]);
     expect([white[0], white[1], white[2]]).toEqual([255, 255, 255]);
+  });
+
+  it("draws the phone's icon to its corners, and the tile's corners clear", () => {
+    const alpha = (px: Uint8Array) => px[3];
+    expect(alpha(draw("phone", 64))).toBe(255);
+    expect(alpha(draw("app", 64))).toBe(0);
+    // the same P in both, its dot white on black lanes
+    const at = (px: Uint8Array, x: number, y: number) => [...px.slice((y * 64 + x) * 4, (y * 64 + x) * 4 + 3)];
+    for (const art of ["app", "phone"] as const) {
+      const px = draw(art, 64);
+      expect(at(px, 32, 28)).toEqual([255, 255, 255]);
+      expect(at(px, 19, 40)).toEqual([16, 21, 31]);
+    }
   });
 
   it("encodes a valid PNG", () => {
