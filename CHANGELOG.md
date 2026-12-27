@@ -4,6 +4,7 @@
 
 - An agent that ends its turn with a question or pictures only in chat is asked to put them on a card, once, when you have not written to it for five minutes. The `Stop` hook you already have does it (see [docs/agents.md](docs/agents.md#waking-a-claude-code-session)); Claude Code sessions of registered projects only.
 - With one project picked, the count beside For you is amber only while something of that project is new. A card waiting in another project kept it amber, so it looked as if a pull request you had seen was still new. The dots beside the projects follow the same rule.
+- Pull request news that leaves an agent nothing to do no longer wakes it: entering the merge queue, and passed CI on a branch with a merge queue when another session leads the project. It comes along with the next news or answer; the panel and `pr list` show it at once, as before.
 
 ## 0.4.10 (2026-12-28)
 

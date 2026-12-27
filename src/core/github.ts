@@ -145,6 +145,8 @@ export interface PrStatus {
   comments: number;
   ci?: string;
   queue?: { state: string; position?: number };
+  /** its base branch has a merge queue, whether or not it is in it */
+  mergeQueue?: boolean;
   autoMerge: boolean;
   updatedAt: string;
   mine: boolean;
@@ -346,7 +348,7 @@ const FIELDS = (withQueue: boolean) => `
   latestReviews(first: 30) { nodes { author { login } state submittedAt } }
   comments { totalCount }
   commits(last: 1) { nodes { commit { statusCheckRollup { state } } } }
-  ${withQueue ? "mergeQueueEntry { state position }\n  autoMergeRequest { enabledAt }\n  mergeStateStatus" : ""}`;
+  ${withQueue ? "mergeQueue { id }\n  mergeQueueEntry { state position }\n  autoMergeRequest { enabledAt }\n  mergeStateStatus" : ""}`;
 
 const ISSUE_FIELDS = `
   number title url updatedAt
@@ -420,6 +422,7 @@ function toStatus(host: string, node: Obj, viewer: string, asked: boolean): PrSt
     comments: typeof o(node.comments).totalCount === "number" ? (o(node.comments).totalCount as number) : 0,
     ci: s(o(commit.statusCheckRollup).state),
     queue: s(queue.state) ? { state: s(queue.state)!, position: typeof queue.position === "number" ? queue.position : undefined } : undefined,
+    mergeQueue: Boolean(node.mergeQueue) || undefined,
     autoMerge: Boolean(node.autoMergeRequest),
     updatedAt: s(node.updatedAt) ?? new Date().toISOString(),
     mine: Boolean(viewer) && author === viewer,
@@ -466,7 +469,7 @@ export async function fetchHost(host: string, extra: PrRef[], gh: GhRunner = run
     out = await ask(true);
   } catch (err) {
     // older GitHub Enterprise servers have no merge queue fields, nor mergeStateStatus
-    if (!/mergeQueueEntry|autoMergeRequest|mergeStateStatus/.test(String((err as Error).message))) throw err;
+    if (!/mergeQueue|autoMergeRequest|mergeStateStatus/.test(String((err as Error).message))) throw err;
     out = await ask(false);
   }
   const data = o(out.data);
@@ -694,7 +697,7 @@ export function nextCache(
     const was = old.get(p.key) ?? (newlyLinked.has(p.key) ? unseen(p) : undefined);
     if (was) {
       for (const c of changesBetween(was, p)) {
-        events.push({ type: "pr.change", pr: prRef(p.host, p.repo, p.number, p.url), change: c.change, title: p.title, by: c.by, source: "github" });
+        events.push({ type: "pr.change", pr: prRef(p.host, p.repo, p.number, p.url), change: c.change, title: p.title, by: c.by, source: "github", ...(p.mergeQueue ? { mergeQueue: true } : {}) });
       }
     }
     const w = waitingOn(p).what;

@@ -29,13 +29,15 @@ import {
   startListening,
   startRun,
   beatRun,
+  takeInbox,
+  waitInbox,
 } from "../src/core/ops.js";
 import { hookContext } from "../src/core/integrate.js";
 import { attribute, declaredRuns, foldRepeats } from "../src/core/runs.js";
 import { inboxLine } from "../src/core/format.js";
 import { linkCreatedPrs, snapshot } from "../src/core/snapshot.js";
 import { fold } from "../src/core/state.js";
-import { homeDir, readEvents } from "../src/core/store.js";
+import { appendEvent, homeDir, readEvents } from "../src/core/store.js";
 import type { Run } from "../src/core/types.js";
 import { freshHome } from "./helpers.js";
 
@@ -276,6 +278,9 @@ describe("pull requests", () => {
     expect(green.events.map((e) => e.type === "pr.change" && e.change)).toEqual(["ci_passed"]);
     const red = nextCache({ fetchedAt: ts(0), prs: [], since: {} }, [pr({ ci: "FAILURE" })], ["github.com"], ts(10), key);
     expect(red.events.map((e) => e.type === "pr.change" && e.change)).toEqual(["ci_failed"]);
+    // whether there is a merge queue goes with the news
+    expect(green.events[0]).not.toHaveProperty("mergeQueue");
+    expect(nextCache({ fetchedAt: ts(0), prs: [], since: {} }, [pr({ ci: "SUCCESS", mergeQueue: true })], ["github.com"], ts(10), key).events[0]).toMatchObject({ change: "ci_passed", mergeQueue: true });
     // already merged: only that
     const merged = nextCache({ fetchedAt: ts(0), prs: [], since: {} }, [pr({ ci: "SUCCESS", state: "merged" })], ["github.com"], ts(10), key);
     expect(merged.events.map((e) => e.type === "pr.change" && e.change)).toEqual(["merged"]);
@@ -626,6 +631,64 @@ describe("waits per session", () => {
     answerCard(c.id, { comment: "the first" });
     claimSession({ session: s, project: "bugs" });
     expect(read(s).map((i) => i.card?.id)).toEqual([c.id]);
+  });
+
+  describe("news that leaves nothing to do", () => {
+    const [worker, solo, other] = sessions as [string, string, string];
+    const lead = "ffff9999-0009";
+    const news = (n: number, change: "ci_passed" | "queued" | "merged" | "ci_failed" | "queue_removed", mergeQueue = true) =>
+      appendEvent(() => ({ type: "pr.change", pr: parsePrRef(`acme/app#${n}`)!, change, source: "github", ...(mergeQueue ? { mergeQueue } : {}) }));
+    const wait = async (s: string) => {
+      const { consumer, filter } = inboxScope({}, s);
+      return (await waitInbox(consumer, filter, 60, 20)).map((i) => i.pr?.change ?? i.kind);
+    };
+
+    it("does not wake a worker, and comes with the news that does", async () => {
+      setup();
+      claimSession({ session: lead, project: "bugs", role: "lead" });
+      news(1, "ci_passed");
+      news(1, "queued");
+      expect(await wait(worker)).toEqual([]);
+      const { consumer, filter } = inboxScope({}, worker);
+      expect(takeInbox(consumer, filter).items).toEqual([]);
+      // it is there for one who looks
+      expect(readInbox(consumer, filter, false).map((i) => i.pr?.change)).toEqual(["ci_passed", "queued"]);
+      news(1, "merged");
+      expect(await wait(worker)).toEqual(["ci_passed", "queued", "merged"]);
+      expect(await wait(worker)).toEqual([]);
+    });
+
+    it("comes with an answer too", async () => {
+      setup();
+      const c = openCard({ kind: "decide", project: "bugs", title: "Which?", session: worker });
+      news(1, "queued");
+      expect(await wait(worker)).toEqual([]);
+      answerCard(c.id, { comment: "the first" });
+      expect(await wait(worker)).toEqual(["queued", "answer"]);
+    });
+
+    it("wakes for a failure and for a drop from the queue", async () => {
+      setup();
+      claimSession({ session: lead, project: "bugs", role: "lead" });
+      news(1, "ci_failed");
+      expect(await wait(worker)).toEqual(["ci_failed"]);
+      news(1, "queue_removed");
+      expect(await wait(worker)).toEqual(["queue_removed"]);
+    });
+
+    it("tells passed CI to whoever has to act on it", async () => {
+      setup();
+      // no lead: the session puts it in the queue itself
+      news(2, "ci_passed");
+      expect(await wait(solo)).toEqual(["ci_passed"]);
+      // the lead's own pull request, and one without a merge queue
+      claimSession({ session: lead, project: "bugs", role: "lead" });
+      linkPr({ pr: parsePrRef("acme/app#9")!, session: lead });
+      news(9, "ci_passed");
+      expect(await wait(lead)).toEqual(["ci_passed"]);
+      news(3, "ci_passed", false);
+      expect(await wait(other)).toEqual(["ci_passed"]);
+    });
   });
 
   it("moving from a project wait starts where that wait stopped", () => {
