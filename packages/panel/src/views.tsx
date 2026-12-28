@@ -94,6 +94,13 @@ function viewCount(p: Panel, v: View): number {
   return p.items(v).filter((i) => !i.tucked).length;
 }
 
+const OPTION = /Mac|iPhone|iPad/.test(navigator.platform) ? "⌥" : "Alt+";
+
+/** A list's name with its key, by its place in the menu. */
+function listTitle(p: Panel, v: View): string {
+  return `${VIEW_WORD[v]} (${OPTION}${p.lists().indexOf(v) + 1})`;
+}
+
 function Nav({ p, short }: { p: Panel; short?: boolean }): JSX.Element {
   // of the project picked, as the number is
   const urgent = p.items("you").some((i) => i.counts);
@@ -104,7 +111,7 @@ function Nav({ p, short }: { p: Panel; short?: boolean }): JSX.Element {
         // past cards are reached through what is done where there is no room for their own entry
         const on = v === p.view || (!!short && v === "done" && p.view === "past");
         return (
-          <button key={v} data-view={v} class={on ? "is-on" : ""} aria-current={on ? "page" : undefined} onClick={() => p.setView(v)}>
+          <button key={v} data-view={v} title={short ? undefined : listTitle(p, v)} class={on ? "is-on" : ""} aria-current={on ? "page" : undefined} onClick={() => p.setView(v)}>
             <Icon p={p} name={VIEW_ICON[v]} />
             <span>{(short ? VIEW_SHORT : VIEW_WORD)[v]}</span>
             <Count n={n} cls={`${v === "you" && n ? (urgent ? "is-you" : "is-seen") : ""}${n ? "" : " is-zero"}`} />
@@ -112,7 +119,7 @@ function Nav({ p, short }: { p: Panel; short?: boolean }): JSX.Element {
         );
       })}
       {!short && p.backend.past ? (
-        <button data-view="past" class={p.view === "past" ? "is-on" : ""} aria-current={p.view === "past" ? "page" : undefined} onClick={() => p.setView("past")}>
+        <button data-view="past" title={listTitle(p, "past")} class={p.view === "past" ? "is-on" : ""} aria-current={p.view === "past" ? "page" : undefined} onClick={() => p.setView("past")}>
           <Icon p={p} name={VIEW_ICON.past} />
           <span>{VIEW_WORD.past}</span>
         </button>
@@ -126,7 +133,7 @@ function Side({ p }: { p: Panel }): JSX.Element {
   const { lines, quiet } = boardLines(p.items("you", null), p.items("todo", null), s, p.nameOf);
   const open = !!p.folds.get("projects:quiet");
   const row = (name: string, dot: string, n: number) => (
-    <button key={name} class={`${p.project === name ? "is-on" : ""}`} aria-pressed={p.project === name} title={p.project === name ? "Show every project" : `Show only ${name}`} onClick={() => p.setProject(name)}>
+    <button key={name} data-project={name} class={`${p.project === name ? "is-on" : ""}`} aria-pressed={p.project === name} title={p.project === name ? "Show every project" : `Show only ${name}`} onClick={() => p.setProject(name)}>
       <span class={`pw-dot ${dot}`} />
       <span class="pw-one">{name}</span>
       {n ? <Count n={n} /> : null}

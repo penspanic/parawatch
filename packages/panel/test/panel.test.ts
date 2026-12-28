@@ -177,6 +177,61 @@ describe("the inbox", () => {
     await vi.waitFor(() => expect(backend.answer).toHaveBeenCalledWith("c2", { choice: 2 }));
   });
 
+  const list = () => $(".pw-side .pw-nav .is-on[data-view]")?.dataset.view;
+  const project = () => $(".pw-side .pw-projects .is-on")?.dataset.project;
+  const two = () => snapshot({ cards: [card({ id: "c1", title: "One?", openedAt: ago(9) }), card({ id: "c2", title: "Two?", project: "game" })] });
+  const focused = () => (document.activeElement as HTMLElement).dataset.view;
+
+  it("the arrows walk the menu while it has the focus, projects too, and the list otherwise", () => {
+    mount(two());
+    $<HTMLElement>('[data-view="you"]')!.focus();
+    key("ArrowUp");
+    expect(list()).toBe("you");
+    key("ArrowDown");
+    expect([list(), focused()]).toEqual(["todo", "todo"]);
+    const projects = $$(".pw-projects button").map((b) => b.dataset.project);
+    for (let i = 0; i < 9 && !project(); i++) key("ArrowDown");
+    expect(project()).toBe(projects[0]);
+    key("ArrowDown");
+    expect(project()).toBe(projects[1]);
+    // back out of the projects: every one again
+    key("ArrowUp");
+    key("ArrowUp");
+    expect([project(), focused()]).toEqual([undefined, list()]);
+    for (let i = 0; i < 9 && list() !== "you"; i++) key("ArrowUp");
+    // into the list, and back to the menu
+    key("ArrowRight");
+    expect(document.activeElement?.closest(".pw-listcol")).toBeTruthy();
+    const before = detail().textContent;
+    key("ArrowDown");
+    expect([list(), detail().textContent === before]).toEqual(["you", false]);
+    expect(document.activeElement).toBe($(".pw-listcol [data-key].is-on"));
+    key("ArrowLeft");
+    expect(focused()).toBe("you");
+  });
+
+  it("Option and a number opens a list, also while an answer is being written, and from the board", () => {
+    mount(two());
+    const nth = (n: number, typed: string) => key(typed, { code: `Digit${n}`, altKey: true });
+    const note = $<HTMLTextAreaElement>(".pw-note")!;
+    note.focus();
+    note.value = "half";
+    note.dispatchEvent(new Event("input", { bubbles: true }));
+    nth(3, "£");
+    expect(list()).toBe("running");
+    expect($('[data-view="running"]')!.title).toMatch(/3\)$/);
+    nth(1, "¡");
+    expect([list(), $<HTMLTextAreaElement>(".pw-note")!.value]).toEqual(["you", "half"]);
+    // the arrows are the list's now
+    key("ArrowDown");
+    expect(list()).toBe("you");
+    key("2", { metaKey: true });
+    nth(5, "∞");
+    expect([$(".pw-frame")!.classList.contains("is-inbox"), list()]).toEqual([true, "done"]);
+    nth(9, "ª");
+    expect(list()).toBe("done");
+  });
+
   /** Give the parts of a card heights, as a page would: happy-dom lays nothing out. */
   function heights(of: Record<string, number>): () => void {
     const spies = (["offsetHeight", "clientHeight"] as const).map((k) =>

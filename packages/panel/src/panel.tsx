@@ -558,6 +558,16 @@ export class Panel {
       e.preventDefault();
       return this.setLayout(e.key === "1" ? "inbox" : "board");
     }
+    // by its place on the keyboard: with Option the key types another character
+    const nth = e.altKey && !mod && !e.shiftKey ? /^Digit([1-9])$/.exec(e.code)?.[1] : undefined;
+    const list = nth && this.lists()[Number(nth) - 1];
+    if (list) {
+      e.preventDefault();
+      // the arrows go through the list just opened, and an answer half written is kept
+      (document.activeElement as HTMLElement | null)?.blur?.();
+      if (this.layout === "board") this.setLayout("inbox");
+      return this.setView(list);
+    }
     if (typingIn()) {
       if (e.key === "Escape") (document.activeElement as HTMLElement).blur();
       return;
@@ -571,6 +581,19 @@ export class Panel {
         return this.draw();
       }
       if (this.sel && (this.layout === "board" || this.size === "narrow")) this.back();
+    } else if ((e.key === "ArrowDown" || e.key === "ArrowUp") && on?.closest(".pw-side .pw-nav")) {
+      e.preventDefault();
+      this.stepMenu(on, e.key === "ArrowDown" ? 1 : -1);
+    } else if (e.key === "ArrowRight" && on?.closest(".pw-side .pw-nav")) {
+      e.preventDefault();
+      on.blur();
+      if (!this.sel) this.step(1);
+      if (this.sel) focusRow(this.row(this.sel));
+    } else if (e.key === "ArrowLeft" && this.layout === "inbox" && (!on || on === document.body || on.closest(".pw-listcol"))) {
+      const menu = this.root.querySelector<HTMLElement>(`.pw-side [data-view="${this.view}"]`);
+      if (!menu) return;
+      e.preventDefault();
+      menu.focus();
     } else if (e.key === "ArrowDown" || e.key === "ArrowUp" || e.key === "j" || e.key === "k") {
       if (this.layout === "board" || on?.closest("select")) return;
       e.preventDefault();
@@ -592,14 +615,39 @@ export class Panel {
     }
   }
 
+  /** The lists in the menu, in its order. */
+  lists(): View[] {
+    return this.backend.past ? [...VIEWS, "past"] : VIEWS;
+  }
+
+  /** From one entry of the menu to the next, opening it. A project shows only its own; stepping back out of the projects shows all again. */
+  private stepMenu(on: HTMLElement, by: 1 | -1): void {
+    const entries = [...this.root.querySelectorAll<HTMLElement>(".pw-side .pw-nav button")];
+    const next = entries[entries.indexOf(on.closest("button")!) + by];
+    if (!next) return;
+    next.focus();
+    next.scrollIntoView?.({ block: "nearest" });
+    const { view, project } = next.dataset;
+    if (project !== undefined) {
+      if (project !== this.project) this.setProject(project);
+    } else if (view) {
+      if (this.project && on.closest(".pw-projects")) this.setProject(undefined);
+      this.setView(view as View);
+    }
+  }
+
   /** Move the selection up or down the list on screen. */
   step(by: 1 | -1): void {
     const list = this.shown();
     if (!list.length) return;
     const i = list.findIndex((x) => x.key === this.sel);
     const next = list[i < 0 ? 0 : Math.min(list.length - 1, Math.max(0, i + by))]!;
+    const held = !!document.activeElement?.closest(".pw-listcol [data-key]");
     this.select(next.key);
-    this.row(next.key)?.scrollIntoView?.({ block: "nearest" });
+    const row = this.row(next.key);
+    // Enter opens the row that is lit, not the one the arrows left
+    if (held) focusRow(row);
+    row?.scrollIntoView?.({ block: "nearest" });
   }
 
   // ---------------------------------------------------------------- doing things
@@ -829,3 +877,8 @@ export class Panel {
 }
 
 const wait = (ms: number) => new Promise<void>((r) => (ms > 0 ? setTimeout(r, ms) : r()));
+
+/** A row is a button, or holds one beside its other controls. */
+function focusRow(row: HTMLElement | null): void {
+  (row?.matches("button") ? row : row?.querySelector("button"))?.focus({ preventScroll: true });
+}
