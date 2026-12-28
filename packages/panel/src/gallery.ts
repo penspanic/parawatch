@@ -125,8 +125,11 @@ function shotOf(ctx: GalleryContext, media: HTMLImageElement | HTMLVideoElement 
   return gridShot([{ part: { src, video, t: video ? media.currentTime : undefined, place, own, label: label || undefined }, seen: place }], 1);
 }
 
-/** Fill `row` with `files`, each with its caption and the number of the choice it belongs to. */
-export function buildMedia(ctx: GalleryContext, files: string[], row: HTMLElement, c?: Card): void {
+/**
+ * Fill `row` with `files`, each with its caption and the number of the choice it belongs to. The
+ * viewer opened from one goes through `among`, when the card shows more pictures than these.
+ */
+export function buildMedia(ctx: GalleryContext, files: string[], row: HTMLElement, c?: Card, among?: string[]): void {
   const m = c?.media;
   const all = c?.attach ?? files;
   const at = (f: string) => all.indexOf(f);
@@ -142,7 +145,7 @@ export function buildMedia(ctx: GalleryContext, files: string[], row: HTMLElemen
     for (const x of members) done.add(x);
     cells.push(members);
   }
-  const order = cells.flat();
+  const order = among ?? cells.flat();
   const grid = m?.grid && m.grid > 0 ? Math.min(m.grid, cells.length) : 0;
   if (grid) {
     row.classList.add("is-grid");

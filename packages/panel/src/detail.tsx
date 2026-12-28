@@ -159,7 +159,8 @@ function CardDetail({ p, c }: { p: Panel; c: Card }): JSX.Element {
   const start = cardStart(c);
   const missing = new Set(c.missing ?? []);
   const shownAsChoice = new Set(pictures?.values() ?? []);
-  const media = (c.attach ?? []).filter((f) => isMedia(f) && !missing.has(f) && !shownAsChoice.has(f));
+  const allMedia = (c.attach ?? []).filter((f) => isMedia(f) && !missing.has(f));
+  const media = allMedia.filter((f) => !shownAsChoice.has(f));
   const files = (c.attach ?? []).filter((f) => !isMedia(f) || missing.has(f));
   const last = c.rounds?.at(-1);
   // what is new on a card that came back reads after what the human said to it; with the agent, its notes follow the answer
@@ -219,8 +220,9 @@ function CardDetail({ p, c }: { p: Panel; c: Card }): JSX.Element {
             {files.map((f) => (missing.has(f) ? <MissingButton key={f} p={p} c={c} f={f} /> : <FileButton key={f} p={p} f={f} />))}
           </div>
         ) : null}
-        {media.length ? <Gallery p={p} c={c} files={media} /> : null}
-        {pictures ? <Pictures p={p} c={c} by={pictures} /> : null}
+        {/* what the human picks from comes before what is there to compare it with */}
+        {pictures ? <Pictures p={p} c={c} by={pictures} among={allMedia} /> : null}
+        {media.length ? <Gallery p={p} c={c} files={media} among={pictures ? allMedia : undefined} /> : null}
         {early ? null : talking}
         {c.rounds ? <Rounds p={p} c={c} /> : null}
       </Body>
@@ -440,23 +442,25 @@ function MissingButton({ p, c, f }: { p: Panel; c: Card; f: string }): JSX.Eleme
   );
 }
 
-/** The pictures and videos of a card; built once, and again only when the files change. */
-function Gallery({ p, c, files }: { p: Panel; c?: Card; files: string[] }): JSX.Element {
+/** The pictures and videos of a card; built once, and again only when the files change. The viewer goes through `among`. */
+function Gallery({ p, c, files, among }: { p: Panel; c?: Card; files: string[]; among?: string[] }): JSX.Element {
   const ref = useRef<HTMLDivElement>(null);
   const sig = JSON.stringify([files, c?.media]);
   useLayoutEffect(() => {
     const row = ref.current!;
     row.className = "pw-media";
     row.replaceChildren();
-    buildMedia(p.gallery, files, row, c);
+    buildMedia(p.gallery, files, row, c, among);
   }, [sig]);
   return <div ref={ref} />;
 }
 
-/** The choices as pictures: a press on the words answers, a press on the picture shows it large. */
-function Pictures({ p, c, by }: { p: Panel; c: Card; by: Map<number, string> }): JSX.Element {
+/**
+ * The choices as pictures: the button under a picture answers, a press on the picture shows it
+ * large, and from there every other picture of the card, such as how it looked before.
+ */
+function Pictures({ p, c, by, among }: { p: Panel; c: Card; by: Map<number, string>; among: string[] }): JSX.Element {
   const [ratio, setRatio] = useState(1.6);
-  const files = [...by.values()];
   const rest = c.options!.map((_, i) => i + 1).filter((n) => !by.has(n));
   return (
     <>
@@ -468,7 +472,7 @@ function Pictures({ p, c, by }: { p: Panel; c: Card; by: Map<number, string> }):
               f={f}
               label={splitOption(c.options![n - 1]!)[0]}
               onSize={(r) => n === Math.min(...by.keys()) && setRatio(Math.min(2.2, Math.max(0.62, r)))}
-              onOpen={() => openView(p.gallery, files, f, c)}
+              onOpen={() => openView(p.gallery, among, f, c)}
             />
             <Choice p={p} c={c} n={n} />
           </div>
@@ -502,6 +506,10 @@ function Picture({ p, f, label, onSize, onOpen }: { p: Panel; f: string; label: 
   return (
     <button class="pw-picture-frame" title={`View ${label} larger`} aria-label={`View ${label} larger`} onClick={onOpen}>
       {src ? <img src={src} alt={label} draggable={false} onLoad={(e) => onSize(e.currentTarget.naturalWidth / Math.max(1, e.currentTarget.naturalHeight))} /> : null}
+      <span class="pw-picture-larger">
+        <Icon p={p} name="maximize-2" />
+        View larger
+      </span>
     </button>
   );
 }

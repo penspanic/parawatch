@@ -136,9 +136,9 @@ const cards: Card[] = [
     body: "Round 2 of the shake works. The letters appear once the marbles settle, so the ending decides what the player sees last.",
     options: ["Side tank: marbles pour in from the side", "Top box: the lid opens and they drop in", "Keep both and pick per level"],
     recommend: 2,
-    attach: ["/captures/side-tank.png", "/captures/top-box.png"],
+    attach: ["/captures/side-tank.png", "/captures/top-box.png", "/captures/ending-now.png"],
     // each ending sits beside its choice; hovering a choice lights its picture
-    media: { captions: ["Side tank", "Top box"], options: [1, 2] },
+    media: { captions: ["Side tank", "Top box", "Now"], options: [1, 2, null] },
     from: "Game Director",
     session: "lead-game",
     openedAt: at(12),
@@ -302,6 +302,7 @@ const fakeRuns: Snapshot["runs"] = [
 ];
 
 const media: Record<string, string> = {
+  "/captures/ending-now.png": swatch("Now", 30),
   "/captures/side-tank.png": swatch("Side tank", 200),
   "/captures/top-box.png": swatch("Top box", 30),
   "/captures/glass.png": swatch("Glass, full", 170),

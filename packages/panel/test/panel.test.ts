@@ -325,6 +325,8 @@ describe("the inbox", () => {
     // the choice with no picture is still there
     expect(texts(".pw-option .pw-option-text b")).toEqual(["Side", "Top", "Neither"]);
     await vi.waitFor(() => expect(pictures[1]!.querySelector("img")?.src).toBe("blob:/c/top.png"));
+    // each picture says it can be seen larger, apart from the button that answers
+    expect(texts(".pw-picture-frame")).toEqual(["View larger", "View larger"]);
     // the picture opens large; the words answer
     pictures[1]!.querySelector<HTMLButtonElement>(".pw-picture-frame")!.click();
     expect(document.querySelector(".pw-viewer")).not.toBeNull();
@@ -332,6 +334,25 @@ describe("the inbox", () => {
     key("Escape");
     pictures[1]!.querySelector<HTMLButtonElement>(".pw-option")!.click();
     await vi.waitFor(() => expect(backend.answer).toHaveBeenCalledWith("c1", { choice: 2 }));
+  });
+
+  it("the pictures to pick from come before the others, and the viewer goes through them all", async () => {
+    backend.mediaUrl.mockImplementation(async (f: string) => `blob:${f}`);
+    mount(snapshot({ cards: [card({ id: "c1", title: "Edge?", options: ["Plain", "None"], attach: ["/c/plain.png", "/c/none.png", "/c/before.png"], media: { captions: ["Plain", "None", "Before"], options: [1, 2, null] } })] }));
+    await vi.waitFor(() => expect($$(".pw-picture img")).toHaveLength(2));
+    await vi.waitFor(() => expect($<HTMLImageElement>(".pw-media-img")!.src).toBe("blob:/c/before.png"));
+    const before = $<HTMLImageElement>(".pw-media-img")!;
+    expect($(".pw-pictures")!.compareDocumentPosition(before) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    // one that closes stays for a moment while it fades
+    const said = () => [...document.querySelectorAll(".pw-viewer-caption")].at(-1)!.textContent;
+    $<HTMLButtonElement>(".pw-picture-frame")!.click();
+    expect(said()).toContain("1 / 3");
+    key("Escape");
+    before.click();
+    expect(said()).toContain("Before");
+    expect(said()).toContain("3 / 3");
+    key("Escape");
+    expect(backend.answer).not.toHaveBeenCalled();
   });
 
   it("a file the card names says whether it is on its way or stays on the machine that asked", () => {
