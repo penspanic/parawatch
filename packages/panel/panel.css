@@ -176,7 +176,7 @@
 }
 .pw-side > .pw-top,
 .is-board > .pw-top,
-.is-one > .pw-top,
+.is-one > .pw-top:first-child,
 .is-empty > .pw-top {
   padding-left: calc(12px + var(--lights));
 }
@@ -362,20 +362,8 @@
   font-weight: 700;
   letter-spacing: -0.015em;
 }
-.pw-panel .pw-only {
-  display: flex;
-  align-items: center;
-  gap: 5px;
-  min-width: 0;
+.pw-listhead .pw-icon-btn {
   margin-left: auto;
-  padding: 2px 6px 2px 9px;
-  border-radius: 7px;
-  background: color-mix(in srgb, var(--ink) 9%, transparent);
-  font-size: 13px;
-}
-.pw-only svg {
-  width: 12px;
-  height: 12px;
 }
 .pw-pasthead > .pw-listhead > .pw-mid {
   margin-left: auto;

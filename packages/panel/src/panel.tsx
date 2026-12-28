@@ -9,7 +9,7 @@ import { h, render } from "preact";
 import { fly, morph, ring, settle, spots } from "./motion";
 import { isLeft } from "../../../src/core/needs.js";
 import { drawShot, type Shot } from "./shot";
-import { allNeeds, answeredCards, doneItems, inProject, needItem, pastItems, runningItems, todoItems, waitingItems, type Item, type View, VIEWS } from "./model";
+import { allNeeds, answeredCards, doneItems, inProject, needItem, pastItems, runningItems, todoItems, waitingItems, type Item, type Listed, type View, VIEW_WORD, VIEWS } from "./model";
 import type { GalleryContext } from "./gallery";
 import { runLabelText, type RunTitles } from "./runTitle";
 import type { Backend, Card, PastCards, Reply, Run, Snapshot } from "./types";
@@ -91,8 +91,10 @@ export class Panel {
   /** the running column beside the inbox is folded to a strip, to read in more room */
   railFolded = remembered(RAIL_KEY) === "folded";
   view: View = "you";
-  /** only this project, when the human picked one */
+  /** the project the view `project` shows */
   project?: string;
+  /** the only project past cards are looked up in, when the human picked one there */
+  pastProject?: string;
   /** what the detail shows: `card:<id>`, `pr:<key>`, `run:<id>`, ... */
   sel?: string;
   /** which way the selection last moved, so the detail comes in from there */
@@ -239,9 +241,11 @@ export class Panel {
 
   nameOf = (r: Run): string => runLabelText(r, this.runTitles);
 
-  items(view: View = this.view, project: string | null | undefined = this.project): Item[] {
+  /** The rows of a list: of every project, or for `project` all lists of the one picked. */
+  items(view: View = this.view): Item[] {
     const s = this.snapshot;
     if (!s) return [];
+    if (view === "project") return this.projectItems();
     const all =
       view === "you"
         ? allNeeds(s).map((n) => needItem(n, this.nameOf))
@@ -254,7 +258,15 @@ export class Panel {
               : view === "past"
                 ? pastItems(this.answered(), this.past?.cards ?? [], s, !!this.pastText.trim())
                 : doneItems(s);
-    return all.filter((i) => (view === "you" || view === "todo" ? !this.gone.has(i.key) : true) && (!project || inProject(i.project, project)));
+    return all.filter((i) => (view === "you" || view === "todo" ? !this.gone.has(i.key) : view !== "past" || !this.pastProject || inProject(i.project, this.pastProject)));
+  }
+
+  /** What each list has of the project picked, under the list's name. What a list folds away comes last. */
+  private projectItems(): Item[] {
+    const all = VIEWS.flatMap((v) => this.items(v).filter((i) => inProject(i.project, this.project!)).map((i) => (i.tucked ? i : { ...i, group: VIEW_WORD[v], was: i.group })));
+    // a session that asks something needs the human and runs: it is listed once, where it comes first
+    const once = all.filter((i, n) => all.findIndex((x) => x.key === i.key) === n);
+    return [...once.filter((i) => !i.tucked), ...once.filter((i) => i.tucked)];
   }
 
   /** A card, open or closed. */
@@ -282,13 +294,15 @@ export class Panel {
    * GitHub, answered on the phone) it stays a moment so the human sees what became of it.
    */
   private follow(): void {
-    if (this.layout !== "inbox" || this.size === "narrow" || this.view !== "you") {
-      this.lastList = this.items("you").map((i) => i.key);
+    const list = this.turn();
+    if (this.layout !== "inbox" || this.size === "narrow" || !this.follows()) {
+      this.lastList = list;
       return;
     }
-    const list = this.items("you").map((i) => i.key);
     if (!this.sel) {
-      this.sel = list[0];
+      // a to-do can wait, so it does not open on its own
+      const you = new Set(this.items("you").map((i) => i.key));
+      this.sel = list.find((k) => you.has(k));
     } else if (list.includes(this.sel)) {
       if (this.linger) clearTimeout(this.linger);
       this.linger = undefined;
@@ -300,14 +314,26 @@ export class Panel {
       const next = this.after(was, list);
       this.linger = setTimeout(() => {
         this.linger = undefined;
-        if (this.sel !== was || this.view !== "you" || this.drafts.get(was)?.note.trim()) return;
+        if (this.sel !== was || !this.follows() || this.drafts.get(was)?.note.trim()) return;
         this.dir = 1;
-        this.sel = next && this.items("you").some((i) => i.key === next) ? next : this.items("you")[0]?.key;
+        const now = this.turn();
+        this.sel = next && now.includes(next) ? next : now[0];
         this.draw();
       }, LINGER_MS);
       return; // the old list is still what says where it stood
     }
     if (!this.linger) this.lastList = list;
+  }
+
+  /** The list on screen is one the human works through: handling a row brings the next. */
+  private follows(): boolean {
+    return this.view === "you" || this.view === "project";
+  }
+
+  /** What is the human's to handle in the list on screen, in its order: with a project, its to-dos too. */
+  private turn(): string[] {
+    const all = this.view === "project" ? [...this.items("you"), ...this.items("todo")].filter((i) => inProject(i.project, this.project!)) : this.items("you");
+    return all.map((i) => i.key);
   }
 
   /** What takes the place of a row that left: the next one that is still there, else the last. */
@@ -340,18 +366,16 @@ export class Panel {
     this.draw();
   }
 
-  /** Show only this project, or every one again. */
-  setProject(p: string | undefined): void {
-    this.project = p === this.project ? undefined : p;
+  // ---------------------------------------------------------------- closed cards
+
+  /** Look only through this project's, or through every one's again. */
+  setPastProject(p: string | undefined): void {
+    this.pastProject = p;
     this.sel = undefined;
-    if (this.view === "past") {
-      this.pastLimit = PAST_PAGE;
-      this.lookUp();
-    }
+    this.pastLimit = PAST_PAGE;
+    this.lookUp();
     this.draw();
   }
-
-  // ---------------------------------------------------------------- closed cards
 
   searchPast(text: string): void {
     this.pastText = text;
@@ -378,9 +402,9 @@ export class Panel {
     const n = new Map(this.past?.projects.map((x) => [x.name, x.n]));
     const mine = this.answered();
     for (const c of mine) n.set(c.project, (n.get(c.project) ?? 0) + 1);
-    if (this.project && !n.has(this.project)) n.set(this.project, 0);
+    if (this.pastProject && !n.has(this.pastProject)) n.set(this.pastProject, 0);
     return {
-      total: (this.past?.total ?? 0) + mine.filter((c) => !this.project || c.project === this.project).length,
+      total: (this.past?.total ?? 0) + mine.filter((c) => !this.pastProject || c.project === this.pastProject).length,
       projects: [...n].map(([name, n]) => ({ name, n })).sort((a, b) => b.n - a.n || a.name.localeCompare(b.name)),
     };
   }
@@ -391,7 +415,7 @@ export class Panel {
     if (this.pastTimer) clearTimeout(this.pastTimer);
     const n = ++this.pastAsk;
     this.pastTimer = setTimeout(() => {
-      ask({ text: this.pastText, project: this.project, limit: this.pastLimit })
+      ask({ text: this.pastText, project: this.pastProject, limit: this.pastLimit })
         .then((got) => ({ got, err: undefined }), (e: unknown) => ({ got: this.past, err: said(e) }))
         .then(({ got, err }) => {
           if (n !== this.pastAsk) return;
@@ -409,7 +433,7 @@ export class Panel {
     const c = got?.cards.find((x) => x.id === id);
     if (!c) return;
     this.kept = c;
-    this.project = undefined;
+    this.pastProject = undefined;
     this.view = "past";
     this.pastText = id;
     this.pastLimit = PAST_PAGE;
@@ -419,10 +443,16 @@ export class Panel {
     this.draw();
   }
 
-  /** Show one project in the inbox, from the board: the first list with something in it, to-dos last. */
+  /** Show everything of one project in the inbox, from the menu or the board. */
   openProject(p: string): void {
-    const has = (v: View) => this.items(v, p).length > 0;
-    this.toInbox(VIEWS.find((v) => v !== "todo" && has(v)) ?? (has("todo") ? "todo" : this.view), p);
+    if (this.layout === "board") return this.toInbox("project", p);
+    if (this.view === "project" && p === this.project && !(this.size === "narrow" && this.sel)) return;
+    this.dir = 1;
+    this.view = "project";
+    this.project = p;
+    this.sel = undefined;
+    this.armed = undefined;
+    this.draw();
   }
 
   /** Show the to-dos of every project in the inbox, from the board. */
@@ -434,7 +464,7 @@ export class Panel {
     morph(this.root, () => {
       this.layout = "inbox";
       remember(LAYOUT_KEY, "inbox");
-      this.project = project;
+      if (project !== undefined) this.project = project;
       this.view = view;
       this.sel = undefined;
       this.follow();
@@ -501,7 +531,6 @@ export class Panel {
     if (target === "news") {
       if (!this.snapshot?.news?.length) return false;
       if (this.layout === "board") this.setLayout("inbox");
-      this.project = undefined;
       this.setView("done");
       return true;
     }
@@ -516,15 +545,14 @@ export class Panel {
   }
 
   private reveal(key: string): boolean {
-    const view = VIEWS.find((v) => this.items(v, null).some((i) => i.key === key));
+    const view = VIEWS.find((v) => this.items(v).some((i) => i.key === key));
     const known = view || (key.startsWith("card:") && this.snapshot?.cards.some((c) => `card:${c.id}` === key)) || (key.startsWith("news:") && this.snapshot?.news?.some((n) => `news:${n.key}` === key)) || (key.startsWith("run:") && this.snapshot?.runs.some((r) => `run:${r.id}` === key));
     if (!known) return false;
     if (this.layout === "inbox") {
-      const to = view ?? (key.startsWith("news:") ? "done" : this.view);
-      this.view = to;
-      const item = this.items(to, null).find((i) => i.key === key);
-      if (item?.tucked) this.folds.set(`${to}:${item.group}`, true);
-      if (this.project && !(item && inProject(item.project, this.project))) this.project = undefined;
+      // the project on screen stays when it is one of its own
+      if (this.view !== "project" || !this.items().some((i) => i.key === key)) this.view = view ?? (key.startsWith("news:") ? "done" : this.view);
+      const item = this.items().find((i) => i.key === key);
+      if (item?.tucked) this.folds.set(`${this.view}:${item.group}`, true);
     }
     this.sel = key;
     this.armed = undefined;
@@ -558,6 +586,16 @@ export class Panel {
       e.preventDefault();
       return this.setLayout(e.key === "1" ? "inbox" : "board");
     }
+    // by its place on the keyboard: with Option the key types another character
+    const nth = e.altKey && !mod && !e.shiftKey ? /^Digit([1-9])$/.exec(e.code)?.[1] : undefined;
+    const list = nth && this.lists()[Number(nth) - 1];
+    if (list) {
+      e.preventDefault();
+      // the arrows go through the list just opened, and an answer half written is kept
+      (document.activeElement as HTMLElement | null)?.blur?.();
+      if (this.layout === "board") this.setLayout("inbox");
+      return this.setView(list);
+    }
     if (typingIn()) {
       if (e.key === "Escape") (document.activeElement as HTMLElement).blur();
       return;
@@ -571,6 +609,19 @@ export class Panel {
         return this.draw();
       }
       if (this.sel && (this.layout === "board" || this.size === "narrow")) this.back();
+    } else if ((e.key === "ArrowDown" || e.key === "ArrowUp") && on?.closest(".pw-side .pw-nav")) {
+      e.preventDefault();
+      this.stepMenu(on, e.key === "ArrowDown" ? 1 : -1);
+    } else if (e.key === "ArrowRight" && on?.closest(".pw-side .pw-nav")) {
+      e.preventDefault();
+      on.blur();
+      if (!this.sel) this.step(1);
+      if (this.sel) focusRow(this.row(this.sel));
+    } else if (e.key === "ArrowLeft" && this.layout === "inbox" && (!on || on === document.body || on.closest(".pw-listcol"))) {
+      const menu = this.root.querySelector<HTMLElement>(".pw-side .pw-nav [aria-current]");
+      if (!menu) return;
+      e.preventDefault();
+      menu.focus();
     } else if (e.key === "ArrowDown" || e.key === "ArrowUp" || e.key === "j" || e.key === "k") {
       if (this.layout === "board" || on?.closest("select")) return;
       e.preventDefault();
@@ -592,14 +643,35 @@ export class Panel {
     }
   }
 
+  /** The lists in the menu, in its order. */
+  lists(): Listed[] {
+    return this.backend.past ? [...VIEWS, "past"] : VIEWS;
+  }
+
+  /** From one entry of the menu to the next, opening it: a list of every project, or one project. */
+  private stepMenu(on: HTMLElement, by: 1 | -1): void {
+    const entries = [...this.root.querySelectorAll<HTMLElement>(".pw-side .pw-nav button")];
+    const next = entries[entries.indexOf(on.closest("button")!) + by];
+    if (!next) return;
+    next.focus();
+    next.scrollIntoView?.({ block: "nearest" });
+    const { view, project } = next.dataset;
+    if (project !== undefined) this.openProject(project);
+    else if (view) this.setView(view as View);
+  }
+
   /** Move the selection up or down the list on screen. */
   step(by: 1 | -1): void {
     const list = this.shown();
     if (!list.length) return;
     const i = list.findIndex((x) => x.key === this.sel);
     const next = list[i < 0 ? 0 : Math.min(list.length - 1, Math.max(0, i + by))]!;
+    const held = !!document.activeElement?.closest(".pw-listcol [data-key]");
     this.select(next.key);
-    this.row(next.key)?.scrollIntoView?.({ block: "nearest" });
+    const row = this.row(next.key);
+    // Enter opens the row that is lit, not the one the arrows left
+    if (held) focusRow(row);
+    row?.scrollIntoView?.({ block: "nearest" });
   }
 
   // ---------------------------------------------------------------- doing things
@@ -641,12 +713,12 @@ export class Panel {
     this.gone.set(key, Date.now());
     if (this.sel === key) {
       if (this.layout === "board" || this.size === "narrow") this.sel = undefined;
-      else if (this.view === "you") {
+      else if (this.follows()) {
         // on to the next at once, also when a snapshot already said it is handled
         if (this.linger) clearTimeout(this.linger);
         this.linger = undefined;
         this.dir = 1;
-        this.sel = this.after(key, this.items("you").map((i) => i.key));
+        this.sel = this.after(key, this.turn());
       }
     }
     this.draw();
@@ -829,3 +901,8 @@ export class Panel {
 }
 
 const wait = (ms: number) => new Promise<void>((r) => (ms > 0 ? setTimeout(r, ms) : r()));
+
+/** A row is a button, or holds one beside its other controls. */
+function focusRow(row: HTMLElement | null): void {
+  (row?.matches("button") ? row : row?.querySelector("button"))?.focus({ preventScroll: true });
+}

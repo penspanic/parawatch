@@ -4,15 +4,14 @@ import { useEffect, useLayoutEffect, useRef } from "preact/hooks";
 import { projectOf } from "../../../src/core/needs.js";
 import { Age, Bars, Count, Icon, lateBy, SiteIcon } from "./bits";
 import { Detail } from "./detail";
-import { type BoardLine, boardLines, doneItems, inProject, isLive, isStopped, type Item, NONE, runningRoots, stretches, type View, VIEWS } from "./model";
+import { type BoardLine, boardLines, doneItems, inProject, isLive, isStopped, type Item, type Listed, NONE, runningRoots, stretches, type View, VIEW_WORD, VIEWS } from "./model";
 import { still } from "./motion";
 import type { Layout, Panel } from "./panel";
 import { type Lane, Scene } from "./scene";
 import { Timeline } from "./timeline";
 
-const VIEW_WORD: Record<View, string> = { you: "For you", todo: "To do", running: "Running", waiting: "Waiting on others", done: "Done today", past: "Past cards" };
-const VIEW_SHORT: Record<View, string> = { ...VIEW_WORD, waiting: "Waiting", done: "Done" };
-const VIEW_ICON: Record<View, string> = { you: "user", todo: "square-check", running: "activity", waiting: "hourglass", done: "circle-check", past: "history" };
+const VIEW_SHORT: Record<Listed, string> = { ...VIEW_WORD, waiting: "Waiting", done: "Done" };
+const VIEW_ICON: Record<Listed, string> = { you: "user", todo: "square-check", running: "activity", waiting: "hourglass", done: "circle-check", past: "history" };
 
 export function App({ p }: { p: Panel }): JSX.Element {
   if (!p.snapshot)
@@ -28,7 +27,7 @@ export function App({ p }: { p: Panel }): JSX.Element {
   if (p.layout === "board") return <Board p={p} />;
   if (p.size === "narrow") return <Narrow p={p} />;
   // nothing to list and nothing to read: the lanes take the whole window
-  const clear = p.view === "you" && !p.sel && !p.items("you", null).length;
+  const clear = p.view === "you" && !p.sel && !p.items("you").length;
   if (clear)
     return (
       <div class="pw-frame is-inbox is-clear">
@@ -39,8 +38,8 @@ export function App({ p }: { p: Panel }): JSX.Element {
         </main>
       </div>
     );
-  // the list itself is the running column when that is what is looked at
-  const rail = p.size === "wide" && p.view !== "running";
+  // the list itself has what is running when that, or one project, is what is looked at
+  const rail = p.size === "wide" && p.view !== "running" && p.view !== "project";
   return (
     <div class={`pw-frame is-inbox${rail ? " has-rail" : ""}${rail && p.railFolded ? " is-rail-folded" : ""}`}>
       <Side p={p} />
@@ -90,12 +89,18 @@ function Tools({ p }: { p: Panel }): JSX.Element {
   );
 }
 
-function viewCount(p: Panel, v: View): number {
+function viewCount(p: Panel, v: Listed): number {
   return p.items(v).filter((i) => !i.tucked).length;
 }
 
+const OPTION = /Mac|iPhone|iPad/.test(navigator.platform) ? "⌥" : "Alt+";
+
+/** A list's name with its key, by its place in the menu. */
+function listTitle(p: Panel, v: Listed): string {
+  return `${VIEW_WORD[v]} (${OPTION}${p.lists().indexOf(v) + 1})`;
+}
+
 function Nav({ p, short }: { p: Panel; short?: boolean }): JSX.Element {
-  // of the project picked, as the number is
   const urgent = p.items("you").some((i) => i.counts);
   return (
     <nav class={short ? "pw-tabs" : "pw-nav"} aria-label="Lists">
@@ -104,7 +109,7 @@ function Nav({ p, short }: { p: Panel; short?: boolean }): JSX.Element {
         // past cards are reached through what is done where there is no room for their own entry
         const on = v === p.view || (!!short && v === "done" && p.view === "past");
         return (
-          <button key={v} data-view={v} class={on ? "is-on" : ""} aria-current={on ? "page" : undefined} onClick={() => p.setView(v)}>
+          <button key={v} data-view={v} title={short ? undefined : listTitle(p, v)} class={on ? "is-on" : ""} aria-current={on ? "page" : undefined} onClick={() => p.setView(v)}>
             <Icon p={p} name={VIEW_ICON[v]} />
             <span>{(short ? VIEW_SHORT : VIEW_WORD)[v]}</span>
             <Count n={n} cls={`${v === "you" && n ? (urgent ? "is-you" : "is-seen") : ""}${n ? "" : " is-zero"}`} />
@@ -112,7 +117,7 @@ function Nav({ p, short }: { p: Panel; short?: boolean }): JSX.Element {
         );
       })}
       {!short && p.backend.past ? (
-        <button data-view="past" class={p.view === "past" ? "is-on" : ""} aria-current={p.view === "past" ? "page" : undefined} onClick={() => p.setView("past")}>
+        <button data-view="past" title={listTitle(p, "past")} class={p.view === "past" ? "is-on" : ""} aria-current={p.view === "past" ? "page" : undefined} onClick={() => p.setView("past")}>
           <Icon p={p} name={VIEW_ICON.past} />
           <span>{VIEW_WORD.past}</span>
         </button>
@@ -123,15 +128,18 @@ function Nav({ p, short }: { p: Panel; short?: boolean }): JSX.Element {
 
 function Side({ p }: { p: Panel }): JSX.Element {
   const s = p.snapshot!;
-  const { lines, quiet } = boardLines(p.items("you", null), p.items("todo", null), s, p.nameOf);
+  const { lines, quiet } = boardLines(p.items("you"), p.items("todo"), s, p.nameOf);
   const open = !!p.folds.get("projects:quiet");
-  const row = (name: string, dot: string, n: number) => (
-    <button key={name} class={`${p.project === name ? "is-on" : ""}`} aria-pressed={p.project === name} title={p.project === name ? "Show every project" : `Show only ${name}`} onClick={() => p.setProject(name)}>
-      <span class={`pw-dot ${dot}`} />
-      <span class="pw-one">{name}</span>
-      {n ? <Count n={n} /> : null}
-    </button>
-  );
+  const row = (name: string, dot: string, n: number) => {
+    const on = p.view === "project" && p.project === name;
+    return (
+      <button key={name} data-project={name} class={on ? "is-on" : ""} aria-current={on ? "page" : undefined} title={`Everything in ${name}`} onClick={() => p.openProject(name)}>
+        <span class={`pw-dot ${dot}`} />
+        <span class="pw-one">{name}</span>
+        {n ? <Count n={n} /> : null}
+      </button>
+    );
+  };
   return (
     <aside class="pw-side">
       <div class="pw-top">
@@ -156,10 +164,9 @@ function Side({ p }: { p: Panel }): JSX.Element {
 function ListHead({ p }: { p: Panel }): JSX.Element {
   return (
     <div class="pw-top pw-listhead">
-      <h2>{VIEW_WORD[p.view]}</h2>
-      {p.project ? (
-        <button class="pw-only" title="Show every project" onClick={() => p.setProject(undefined)}>
-          <span class="pw-one">{p.project}</span>
+      <h2 class="pw-one">{p.view === "project" ? p.project : VIEW_WORD[p.view]}</h2>
+      {p.view === "project" && p.size === "narrow" ? (
+        <button class="pw-icon-btn" title="Show every project" aria-label="Show every project" onClick={() => p.setView("you")}>
           <Icon p={p} name="x" />
         </button>
       ) : null}
@@ -181,7 +188,7 @@ function PastHead({ p }: { p: Panel }): JSX.Element {
           <Icon p={p} name="search" />
           <input type="search" placeholder="Search" aria-label="Search past cards" value={p.pastText} onInput={(e) => p.searchPast(e.currentTarget.value)} />
         </label>
-        <select aria-label="Project" value={p.project ?? ""} onChange={(e) => p.setProject(e.currentTarget.value || undefined)}>
+        <select aria-label="Project" value={p.pastProject ?? ""} onChange={(e) => p.setPastProject(e.currentTarget.value || undefined)}>
           <option value="">Every project</option>
           {projects.map((x) => (
             <option key={x.name} value={x.name}>{`${x.name} (${x.n})`}</option>
@@ -250,6 +257,8 @@ function Trouble({ p }: { p: Panel }): JSX.Element | null {
 /** The rows of a list. The mark behind the picked row slides from one to the next. */
 function List({ p, view }: { p: Panel; view: View }): JSX.Element {
   const items = p.items(view);
+  // which list this is: one project's is another than the next one's
+  const id = view === "project" ? `project ${p.project}` : view;
   const box = useRef<HTMLDivElement>(null);
   const mark = useRef<HTMLElement>(null);
   const placed = useRef<string>();
@@ -262,17 +271,17 @@ function List({ p, view }: { p: Panel; view: View }): JSX.Element {
     m.style.opacity = on ? "1" : "0";
     if (on) {
       // the first time it only appears; from then on it travels
-      m.style.transition = placed.current === view ? "" : "none";
+      m.style.transition = placed.current === id ? "" : "none";
       m.style.transform = `translateY(${on.offsetTop}px)`;
       m.style.height = `${on.offsetHeight}px`;
-      if (placed.current !== view) void m.offsetHeight;
+      if (placed.current !== id) void m.offsetHeight;
     }
-    placed.current = on ? view : undefined;
+    placed.current = on ? id : undefined;
   });
-  // another search starts from its newest card
+  // another search starts from its newest card, another project from its top
   useLayoutEffect(() => {
-    if (view === "past") box.current!.scrollTop = 0;
-  }, [p.pastText, p.project]);
+    if (view === "past" || view === "project") box.current!.scrollTop = 0;
+  }, [id, p.pastText, p.pastProject]);
   const groups: { name?: string; items: Item[] }[] = [];
   for (const i of items) {
     const last = groups[groups.length - 1];
@@ -300,7 +309,7 @@ function List({ p, view }: { p: Panel; view: View }): JSX.Element {
                 <h3 class="pw-group-head">{g.name}</h3>
               )
             ) : null}
-            {open ? g.items.map((i) => (i.run && view === "running" ? <RailRow key={i.key} p={p} i={i} late={late} list="running" /> : <Row key={i.key} p={p} i={i} view={view} />)) : null}
+            {open ? g.items.map((i) => (i.run && (view === "running" || (view === "project" && !i.verb)) ? <RailRow key={i.key} p={p} i={i} late={late} list={id} /> : <Row key={i.key} p={p} i={i} view={view} />)) : null}
           </div>
         );
       })}
@@ -323,7 +332,7 @@ function Row({ p, i, view }: { p: Panel; i: Item; view: View }): JSX.Element {
     <button
       class={`pw-item is-${i.tone}${on ? " is-on" : ""}${i.unseen ? " is-unseen" : ""}${p.busy.has(i.key) ? " is-busy" : ""}`}
       data-key={i.key}
-      data-flip={past ? undefined : `${view}${p.project ?? ""}|${i.key}`}
+      data-flip={past ? undefined : `${view}${view === "project" ? p.project : ""}|${i.key}`}
       data-morph={past || (on && p.size === "narrow") ? undefined : i.key}
       data-unseen={i.unseen ? i.pr!.key : undefined}
       aria-current={on ? "true" : undefined}
@@ -332,7 +341,7 @@ function Row({ p, i, view }: { p: Panel; i: Item; view: View }): JSX.Element {
     >
       <span class="pw-item-top">
         {i.verb ? <b>{i.verb}</b> : <span class={`pw-dot is-${i.tone}`} />}
-        <span class="pw-one">{[i.project, i.num].filter(Boolean).join(" ")}</span>
+        <span class="pw-one">{view === "project" ? (i.num ?? (i.verb ? "" : i.was)) : [i.project, i.num].filter(Boolean).join(" ")}</span>
         {i.dated && i.at ? <time class="pw-age">{new Date(i.at).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" })}</time> : <Age at={i.at} />}
       </span>
       <span class="pw-item-title">{i.title}</span>
@@ -341,7 +350,7 @@ function Row({ p, i, view }: { p: Panel; i: Item; view: View }): JSX.Element {
   );
 }
 
-const EMPTY: Record<View, string> = {
+const EMPTY: Record<Listed, string> = {
   you: "Nothing needs you",
   todo: "Nothing to do",
   running: "No session is running",
@@ -354,12 +363,12 @@ function Nothing({ p, view }: { p: Panel; view: View }): JSX.Element {
   if (view === "past" && (p.pastError || !p.past || p.pastText.trim()))
     return (
       <div class="pw-nothing">
-        <p>{p.pastError ? `Past cards could not be read: ${p.pastError}` : p.past ? `No card with “${p.pastText.trim()}”${p.project ? ` in ${p.project}` : ""}` : "Loading…"}</p>
+        <p>{p.pastError ? `Past cards could not be read: ${p.pastError}` : p.past ? `No card with “${p.pastText.trim()}”${p.pastProject ? ` in ${p.pastProject}` : ""}` : "Loading…"}</p>
       </div>
     );
   return (
     <div class="pw-nothing">
-      <p>{p.project ? `${EMPTY[view]} in ${p.project}` : EMPTY[view]}</p>
+      <p>{view === "project" ? `Nothing goes on in ${p.project}` : view === "past" && p.pastProject ? `${EMPTY.past} in ${p.pastProject}` : EMPTY[view]}</p>
       {view === "you" && p.size === "narrow" ? <Lanes p={p} /> : null}
     </div>
   );
@@ -370,6 +379,22 @@ function Nothing({ p, view }: { p: Panel; view: View }): JSX.Element {
 /** The reading side at rest: the lanes, or the timeline when looking at what runs. */
 function Rest({ p }: { p: Panel }): JSX.Element {
   const s = p.snapshot!;
+  if (p.view === "project") {
+    const runs = s.runs.filter((r) => inProject(projectOf(r, s), p.project!));
+    return (
+      <div class="pw-rest is-timeline">
+        <div class="pw-head2">
+          <h1>{p.project}</h1>
+          <p class="pw-mid">{running(p, p.project)}</p>
+        </div>
+        {runs.length ? (
+          <div class="pw-body">
+            <Timeline p={p} runs={runs} />
+          </div>
+        ) : null}
+      </div>
+    );
+  }
   if (p.view === "running")
     return (
       <div class="pw-rest is-timeline">
@@ -377,7 +402,7 @@ function Rest({ p }: { p: Panel }): JSX.Element {
           <h1>{running(p)}</h1>
         </div>
         <div class="pw-body">
-          <Timeline p={p} runs={p.project ? s.runs.filter((r) => inProject(projectOf(r, s), p.project!)) : s.runs} grouped />
+          <Timeline p={p} runs={s.runs} grouped />
         </div>
       </div>
     );
@@ -385,7 +410,7 @@ function Rest({ p }: { p: Panel }): JSX.Element {
   return (
     <div class="pw-rest">
       <div class="pw-head2">
-        <h1>{p.view === "you" ? (p.items("you", null).length ? "Nothing in this project needs you" : "Nothing needs you") : VIEW_WORD[p.view]}</h1>
+        <h1>{p.view === "you" ? "Nothing needs you" : VIEW_WORD[p.view]}</h1>
         <p class="pw-mid">{[running(p), landed ? `${landed} pull request${landed === 1 ? "" : "s"} merged today` : ""].filter(Boolean).join(", ")}</p>
       </div>
       <Lanes p={p} />
@@ -393,8 +418,10 @@ function Rest({ p }: { p: Panel }): JSX.Element {
   );
 }
 
-function running(p: Panel): string {
-  const { live } = runningRoots(p.snapshot!);
+/** How many sessions run, in one project or in all. */
+function running(p: Panel, project?: string): string {
+  const s = p.snapshot!;
+  const live = runningRoots(s).live.filter((r) => !project || inProject(projectOf(r, s), project));
   const bad = live.filter(isStopped).length;
   const n = live.length - bad;
   return `${n ? `${n} session${n === 1 ? "" : "s"} running` : "No session running"}${bad ? `, ${bad} stopped` : ""}`;
@@ -407,7 +434,7 @@ export function Lanes({ p, slim }: { p: Panel; slim?: boolean }): JSX.Element {
   const scene = useRef<Scene>();
   const late = lateBy(p);
   const tone = (r: (typeof s.runs)[number]): Lane["tone"] => {
-    const held = p.items("you", null).some((i) => i.run?.id === r.id || i.pr?.session === r.id || s.cards.some((c) => `card:${c.id}` === i.key && c.session === r.id));
+    const held = p.items("you").some((i) => i.run?.id === r.id || i.pr?.session === r.id || s.cards.some((c) => `card:${c.id}` === i.key && c.session === r.id));
     return isStopped(r) ? "bad" : held && !isLive(r) ? "you" : r.asks ? "you" : isLive(r) ? "go" : "rest";
   };
   const runs = runningRoots(s).live.slice(0, 14);
@@ -456,7 +483,7 @@ export function Lanes({ p, slim }: { p: Panel; slim?: boolean }): JSX.Element {
 // ------------------------------------------------------------------ the running column
 
 function Rail({ p }: { p: Panel }): JSX.Element {
-  const items = p.items("running", null);
+  const items = p.items("running");
   const late = lateBy(p);
   const live = items.filter((i) => !i.tucked);
   const quiet = items.filter((i) => i.tucked);
@@ -540,7 +567,7 @@ function Narrow({ p }: { p: Panel }): JSX.Element {
             <Tools p={p} />
           </div>
           <Trouble p={p} />
-          {p.view === "past" ? <PastHead p={p} /> : p.project ? <ListHead p={p} /> : null}
+          {p.view === "past" ? <PastHead p={p} /> : p.view === "project" ? <ListHead p={p} /> : null}
           <List p={p} view={p.view} />
           <Nav p={p} short />
         </>
@@ -557,8 +584,8 @@ const FEW = 4;
 
 function Board({ p }: { p: Panel }): JSX.Element {
   const s = p.snapshot!;
-  const you = p.items("you", null);
-  const todo = p.items("todo", null).filter((i) => !i.tucked);
+  const you = p.items("you");
+  const todo = p.items("todo").filter((i) => !i.tucked);
   const { lines, quiet } = boardLines(you, todo, s, p.nameOf);
   const late = lateBy(p);
   return (
