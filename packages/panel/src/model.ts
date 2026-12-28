@@ -5,9 +5,12 @@ import { inboxReason, newsWords } from "../../../src/core/words.js";
 import { clean } from "./tree";
 import type { Card, IssueView, Listener, NewsItem, PrView, Run, Snapshot } from "./types";
 
-export type View = "you" | "todo" | "running" | "waiting" | "done" | "past";
+/** The lists of every project, and `project`: everything of the one picked. */
+export type View = "you" | "todo" | "running" | "waiting" | "done" | "past" | "project";
 /** The lists of what is going on now. `past` is the one the human looks things up in. */
-export const VIEWS: View[] = ["you", "todo", "running", "waiting", "done"];
+export const VIEWS: Listed[] = ["you", "todo", "running", "waiting", "done"];
+export type Listed = Exclude<View, "project">;
+export const VIEW_WORD: Record<Listed, string> = { you: "For you", todo: "To do", running: "Running", waiting: "Waiting on others", done: "Done today", past: "Past cards" };
 export type Tone = "you" | "go" | "bad" | "wait" | "rest";
 
 export interface Item {
@@ -30,6 +33,8 @@ export interface Item {
   unseen?: boolean;
   /** the heading it sits under in its list */
   group?: string;
+  /** the heading it has in its own list, when shown with everything else of its project */
+  was?: string;
   /** folded away under its heading until asked for */
   tucked?: boolean;
   run?: Run;

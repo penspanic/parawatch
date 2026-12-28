@@ -139,14 +139,46 @@ describe("the inbox", () => {
     expect(texts(".pw-list .pw-item-title")).toEqual(["Renew the domain"]);
   });
 
-  it("a project narrows every list, and a second press shows them all again", () => {
-    mount(snapshot({ cards: [card({ id: "c1", title: "A?" }), card({ id: "c2", title: "B?", project: "game" })] }));
-    const game = button("game", $(".pw-projects")!)!;
-    game.click();
-    expect(texts(".pw-list .pw-item-title")).toEqual(["B?"]);
-    expect(count("you")).toBe("1");
+  it("the lists are of every project, and a project is one list of everything it has", () => {
+    mount(
+      snapshot({
+        cards: [card({ id: "c1", title: "A?" }), card({ id: "c2", title: "B?", project: "game" }), card({ id: "c3", title: "Call the office", kind: "todo", project: "game" })],
+        prs: [pr({ number: 8, title: "In CI", waitingOn: "CI", project: "game" }), pr({ number: 9, title: "Another in CI", waitingOn: "CI" })],
+        runs: [run({ id: "g1", title: "Marbles", project: "game" }), run({ id: "a1", title: "Ledger" })],
+      }),
+    );
+    const counts = () => [count("you"), count("todo"), count("running"), count("waiting")];
+    expect(counts()).toEqual(["2", "1", "2", "2"]);
     button("game", $(".pw-projects")!)!.click();
+    // one entry is lit, and the counts above go on being of every project
+    expect($$(".pw-side .is-on").map((e) => e.dataset.project)).toEqual(["game"]);
+    expect(counts()).toEqual(["2", "1", "2", "2"]);
+    expect($(".pw-listhead h2")!.textContent).toBe("game");
+    expect(texts(".pw-list .pw-group-head")).toEqual(["For you", "To do", "Running", "Waiting on others"]);
+    expect(texts(".pw-list .pw-item-title")).toEqual(["B?", "Call the office", "In CI"]);
+    expect(texts(".pw-list .pw-run-name")).toEqual(["Marbles"]);
+    // what needs the human opens on its own, and what runs is not told twice
+    expect(detail().textContent).toContain("B?");
+    expect($(".pw-rail")).toBeNull();
+    open("you");
+    expect($$(".pw-side .is-on").map((e) => e.dataset.view)).toEqual(["you"]);
     expect(texts(".pw-list .pw-item-title")).toEqual(["A?", "B?"]);
+  });
+
+  it("in a project a card its agent left says so on its row", () => {
+    mount(snapshot({ cards: [card({ id: "c1", title: "Which sound?", project: "game", status: "answered", ownerEnded: true, session: "gone", openedAt: ago(400), answers: [{ seq: 1, by: "human", choice: 1, at: ago(300) }] })] }));
+    button("game", $(".pw-projects")!)!.click();
+    expect(texts(".pw-list .pw-item-top .pw-one")).toEqual(["Left by the agent"]);
+  });
+
+  it("answering in a project goes on to what is next in it", async () => {
+    const mine = (id: string, title: string, more = {}) => card({ id, title, project: "game", ...more });
+    mount(snapshot({ cards: [card({ id: "c0", title: "Elsewhere?" }), mine("c1", "First?", { options: ["Yes", "No"], openedAt: ago(9) }), mine("c2", "Then a chore", { kind: "todo" })] }));
+    button("game", $(".pw-projects")!)!.click();
+    expect(detail().textContent).toContain("First?");
+    $<HTMLButtonElement>(".pw-option")!.click();
+    await vi.waitFor(() => expect(row("card:c1")).toBeNull());
+    expect(detail().textContent).toContain("Then a chore");
   });
 
   it("a click on an option sends that choice, and the next thing opens", async () => {
@@ -194,7 +226,10 @@ describe("the inbox", () => {
     expect(project()).toBe(projects[0]);
     key("ArrowDown");
     expect(project()).toBe(projects[1]);
-    // back out of the projects: every one again
+    // to its rows and back, and out of the projects
+    key("ArrowRight");
+    key("ArrowLeft");
+    expect((document.activeElement as HTMLElement).dataset.project).toBe(projects[1]);
     key("ArrowUp");
     key("ArrowUp");
     expect([project(), focused()]).toEqual([undefined, list()]);
@@ -819,7 +854,7 @@ describe("the two layouts", () => {
     expect(texts(".pw-list .pw-item-title")).toEqual(["Renew the domain", "Call the office", "Fix it"]);
   });
 
-  it("a project with nothing but to-dos opens on them", () => {
+  it("a project with nothing but to-dos shows them", () => {
     window.localStorage.setItem("parawatch:layout", "board");
     mount(snapshot({ cards: [card({ id: "c3", title: "Call the office", kind: "todo", project: "shop" })] }));
     $('[data-project="shop"] .pw-boardname')!.click();
@@ -845,7 +880,8 @@ describe("the two layouts", () => {
     mount(busy());
     $(".pw-boardname")!.click();
     expect($(".pw-frame")!.classList.contains("is-inbox")).toBe(true);
-    expect($(".pw-only")?.textContent).toBe("app");
+    expect($(".pw-listhead h2")?.textContent).toBe("app");
+    expect(texts(".pw-list .pw-group-head").slice(0, 2)).toEqual(["For you", "Running"]);
   });
 
   it("a narrow window shows one thing at a time: the list, then what was pressed, with a way back", () => {
@@ -858,6 +894,12 @@ describe("the two layouts", () => {
     $(".pw-back")!.click();
     expect($(".pw-list")).not.toBeNull();
     expect($(".pw-detail")).toBeNull();
+    // a project, from the board, with a way back to all
+    key("2", { metaKey: true });
+    $(".pw-boardname")!.click();
+    expect($(".pw-listhead h2")!.textContent).toBe("app");
+    button("Show every project")!.click();
+    expect([$(".pw-listhead"), $('[data-view="you"]')!.classList.contains("is-on")]).toEqual([null, true]);
   });
 });
 
@@ -1205,10 +1247,9 @@ describe("sessions that belong to no project", () => {
     mount(lost);
     expect(none().querySelector(".pw-count")!.textContent).toBe("1");
     none().click();
-    expect(count("you")).toBe("1");
     expect(texts(".pw-list .pw-item-title")).toEqual(["Does it sound right?"]);
-    open("running");
-    expect(count("running")).toBe("2");
+    // the one that asks is told once, though it is a session too
+    expect(texts(".pw-list .pw-run-name")).toEqual(["Planets"]);
     expect($(".pw-list")!.textContent).not.toContain("Marbles");
   });
 
@@ -1216,9 +1257,10 @@ describe("sessions that belong to no project", () => {
     const p = mount(lost);
     none().click();
     p.focusTarget("run:n2");
-    expect(none().getAttribute("aria-pressed")).toBe("true");
+    expect(none().getAttribute("aria-current")).toBe("page");
     p.focusTarget("run:g1");
-    expect(none().getAttribute("aria-pressed")).toBe("false");
+    expect(none().getAttribute("aria-current")).toBeNull();
+    expect($('[data-view="running"]')!.getAttribute("aria-current")).toBe("page");
   });
 });
 
@@ -1277,7 +1319,7 @@ describe("an agent's pull request waiting on the human", () => {
     }
   });
 
-  it("is amber for the project picked only while something of that project is new", () => {
+  it("lights only the dot of the project that has something new", () => {
     const seen = pr({ number: 7, title: "Ready to merge", waitingOn: "merge", yourTurn: "merge", project: "app", seen: true });
     mount(snapshot({ prs: [seen], cards: [card({ id: "c1", project: "game", title: "Ship it?" })] }));
     const amber = () => $('[data-view="you"] .pw-count')!.classList.contains("is-you");
@@ -1285,11 +1327,9 @@ describe("an agent's pull request waiting on the human", () => {
     const dot = (name: string) => side(name).querySelector(".pw-dot")!.classList.contains("is-you");
     expect(amber()).toBe(true);
     expect([dot("app"), dot("game")]).toEqual([false, true]);
-    // the card of the other project does not color the count of this one
+    // For you goes on counting every project, whichever is picked
     side("app").click();
-    expect([count("you"), amber()]).toEqual(["1", false]);
-    side("game").click();
-    expect([count("you"), amber()]).toEqual(["1", true]);
+    expect([count("you"), amber()]).toEqual(["2", true]);
   });
 
   it("can be put off as not the human's, and brought back", async () => {
