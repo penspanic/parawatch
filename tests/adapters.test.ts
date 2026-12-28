@@ -1,3 +1,4 @@
+import { spawn } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -181,6 +182,33 @@ describe("background jobs", () => {
       expect(scan(Date.parse(ts(3)) + 25 * 60_000).state).toBe("stalled");
       expect(scan(Date.parse(ts(3)) + 5 * 60_000).state).toBe("working");
       delete process.env.PARAWATCH_CLAUDE_DIR;
+    });
+
+    it.skipIf(process.platform === "win32")("a job that runs without a word is waited for, one that is gone is not", async () => {
+      const dir = fs.mkdtempSync(path.join(os.tmpdir(), "parawatch-bg-"));
+      const session = (name: string) => {
+        const out = path.join(dir, `${name}.output`);
+        fs.writeFileSync(out, "");
+        const old = new Date(Date.parse(ts(3)) - 60_000);
+        fs.utimesSync(out, old, old);
+        const project = path.join(dir, "projects", "-work-app");
+        fs.mkdirSync(project, { recursive: true });
+        const startedHere = user(2, [{ type: "tool_result", tool_use_id: "t1", content: `Command running in background with ID: bjob1. Output is being written to: ${out}. You will be notified when it completes.` }]);
+        fs.writeFileSync(path.join(project, `${name}.jsonl`), [user(0, "run it"), bash, startedHere, waitingText].map((r) => JSON.stringify(r)).join("\n") + "\n");
+        return out;
+      };
+      const held = fs.openSync(session("running"), "a");
+      session("gone");
+      const job = spawn("sleep", ["30"], { stdio: ["ignore", held, held] });
+      fs.closeSync(held);
+      process.env.PARAWATCH_CLAUDE_DIR = path.join(dir, "projects");
+      try {
+        const runs = claudeCode.scan({ now: Date.parse(ts(3)) + 25 * 60_000, sinceMs: 0 } as Parameters<typeof claudeCode.scan>[0]);
+        expect(Object.fromEntries(runs.map((r) => [r.id, r.state]))).toEqual({ running: "working", gone: "stalled" });
+      } finally {
+        job.kill();
+        delete process.env.PARAWATCH_CLAUDE_DIR;
+      }
     });
   });
 });

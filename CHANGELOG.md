@@ -7,6 +7,7 @@
 - Pull request news that leaves an agent nothing to do no longer wakes it: entering the merge queue, and passed CI on a branch with a merge queue when another session leads the project. It comes along with the next news or answer; the panel and `pr list` show it at once, as before.
 - On a card whose choices are pictures, each picture says View larger and the button that answers stands apart under it. They looked like one button, so seeing a picture larger seemed to need an answer. The pictures to pick from now come before the card's others (how it looked before), and the viewer goes through all of them.
 - A card's pictures no longer flicker between two layouts at some window sizes. Where a scroll bar takes room, it made the pictures fit in fewer rows, which took the bar away again, each frame.
+- An agent that waits for a background job is not marked stalled while that job's process still runs, however long the job writes nothing. One waiting its turn turned red after 20 minutes, and its project's dot with it. A job that is gone without its agent being told still shows as stalled. macOS and Linux; on Windows the job's output file decides, as before.
 
 ## 0.4.10 (2026-12-28)
 

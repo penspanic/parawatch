@@ -1,6 +1,7 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { heldOpen } from "../core/openFiles.js";
 import type { Run, RunState } from "../core/types.js";
 import { FileMemo, isObj, logActivity, oneLine, readHeadLines, readTailLines, str } from "./jsonl.js";
 import type { Adapter, ScanOptions } from "./index.js";
@@ -385,6 +386,20 @@ export function applyStall(run: Run, pendingTimeoutMs: number | undefined, now: 
   if (quiet > allowed) run.state = "stalled";
 }
 
+/** A run that waits for a background job, with the job's output files. */
+interface Waiting {
+  run: Run;
+  outputs: string[];
+}
+
+/** A job can wait an hour for its turn and write nothing. While its process runs, the run that waits for it has not stalled. */
+function reviveWaiting(waiting: Waiting[]): void {
+  const quiet = waiting.filter((w) => w.run.state === "stalled");
+  if (!quiet.length) return;
+  const open = heldOpen(quiet.flatMap((w) => w.outputs));
+  for (const w of quiet) if (w.outputs.some((o) => open.has(o))) w.run.state = "working";
+}
+
 function listJsonl(dir: string): string[] {
   try {
     return fs.readdirSync(dir).filter((f) => f.endsWith(".jsonl")).map((f) => path.join(dir, f));
@@ -414,6 +429,7 @@ export const claudeCode: Adapter = {
       return [];
     }
     const runs: Run[] = [];
+    const waiting: Waiting[] = [];
     for (const dir of dirs) {
       let entries: fs.Dirent[];
       try {
@@ -425,16 +441,17 @@ export const claudeCode: Adapter = {
         const p = path.join(dir, e.name);
         if (e.name.endsWith(".jsonl")) {
           const st = fresh(p, opts.sinceMs);
-          if (st) runs.push(readSession(p, st, opts.now));
+          if (st) runs.push(readSession(p, st, opts.now, waiting));
         } else if (!e.isFile()) {
           for (const file of listJsonl(path.join(p, "subagents"))) {
             const st = fresh(file, opts.sinceMs);
-            if (st) runs.push(readSubagent(file, st, opts.now));
+            if (st) runs.push(readSubagent(file, st, opts.now, waiting));
           }
         }
       }
     }
     logs.sweep();
+    reviveWaiting(waiting);
     return runs;
   },
 };
@@ -468,7 +485,7 @@ function claudeSettings(t: Reading): Pick<Run, "model" | "effort" | "options"> {
   return { model: t.model, effort: t.effort, options: options.length ? options : undefined };
 }
 
-function readSession(file: string, st: fs.Stats, now: number): Run {
+function readSession(file: string, st: fs.Stats, now: number, waiting: Waiting[]): Run {
   const id = path.basename(file, ".jsonl");
   const base: Run = { id, runtime: "claude-code", kind: "session", title: id.slice(0, 8), state: "unknown", source: file };
   try {
@@ -493,6 +510,7 @@ function readSession(file: string, st: fs.Stats, now: number): Run {
       ...claudeSettings(tail),
     };
     applyStall(run, tail.pendingTimeoutMs, now, newestMtime(tail.pendingOutputs));
+    if (tail.pendingOutputs) waiting.push({ run, outputs: tail.pendingOutputs });
     // in the log a permission prompt and a long command look the same; the hook can tell them apart
     if (run.state === "stalled" && tail.pendingTool) run.action = `${run.action ?? "a tool call"} · or a permission prompt is open`;
     return run;
@@ -501,7 +519,7 @@ function readSession(file: string, st: fs.Stats, now: number): Run {
   }
 }
 
-function readSubagent(file: string, st: fs.Stats, now: number): Run {
+function readSubagent(file: string, st: fs.Stats, now: number, waiting: Waiting[]): Run {
   const id = path.basename(file, ".jsonl").replace(/^agent-/, "");
   const parent = path.basename(path.dirname(path.dirname(file)));
   const base: Run = { id, runtime: "claude-code", kind: "subagent", parent, title: id.slice(0, 8), state: "unknown", source: file };
@@ -529,6 +547,7 @@ function readSubagent(file: string, st: fs.Stats, now: number): Run {
       if (run.action === "thinking" || run.action === "reading a new message") run.action = "finished";
     }
     applyStall(run, tail.pendingTimeoutMs, now, newestMtime(tail.pendingOutputs));
+    if (tail.pendingOutputs) waiting.push({ run, outputs: tail.pendingOutputs });
     return run;
   } catch (err) {
     return { ...base, error: `could not read: ${(err as Error).message}` };
