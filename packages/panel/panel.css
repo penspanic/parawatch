@@ -793,7 +793,10 @@
   min-height: 0;
   overflow-y: auto;
   overscroll-behavior: contain;
-  padding: 14px 36px 28px;
+  /* as wide with a scroll bar as without: pictures are laid out by width, and one row fewer took the
+     bar away, which made room for the row again, each frame. The bar stands in the padding */
+  scrollbar-gutter: stable;
+  padding: 14px calc(36px - var(--scrollbar, 0px)) 28px 36px;
 }
 .pw-body > .pw-wrap > * + * {
   margin-top: 16px;
@@ -2174,14 +2177,20 @@
   padding-left: 20px;
   padding-right: 20px;
 }
+.is-narrow .pw-body {
+  padding-right: calc(20px - var(--scrollbar, 0px));
+}
 /* on a phone the title goes up with the text, and the answer stays under the thumb */
 .is-narrow .pw-detail:has(> .pw-card) {
   overflow-y: auto;
+  scrollbar-gutter: stable;
   overscroll-behavior: contain;
 }
 .is-narrow .pw-card > .pw-body {
   flex: 1 0 auto;
   overflow: visible;
+  scrollbar-gutter: auto;
+  padding-right: 20px;
 }
 .is-narrow .pw-detail:has(> .pw-card) > .pw-backbar {
   position: sticky;
@@ -2263,6 +2272,9 @@
 .is-mid :is(.pw-head2, .pw-body, .pw-foot) {
   padding-left: 26px;
   padding-right: 26px;
+}
+.is-mid .pw-body {
+  padding-right: calc(26px - var(--scrollbar, 0px));
 }
 
 /* ------------------------------------------------------------------ one layout into the other */

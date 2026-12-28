@@ -173,6 +173,7 @@ export class Panel {
     window.addEventListener("pointercancel", up);
     const look = () => this.watchSeen();
     window.addEventListener("focus", look);
+    window.addEventListener("focus", () => this.measureBar());
     document.addEventListener("visibilitychange", look);
     root.addEventListener("scroll", look, { passive: true, capture: true });
     document.addEventListener("keydown", (e) => this.key(e));
@@ -213,7 +214,18 @@ export class Panel {
     render(h(App, { p: this }), this.root);
   }
 
+  /** How much room a scroll bar takes here: none where it lies over the page, which changes when a mouse is connected. */
+  private measureBar(): void {
+    const box = document.createElement("div");
+    box.style.cssText = "position:absolute;visibility:hidden;width:50px;height:50px;overflow-y:scroll";
+    this.root.appendChild(box);
+    const wide = box.offsetWidth - box.clientWidth;
+    box.remove();
+    this.root.style.setProperty("--scrollbar", `${wide}px`);
+  }
+
   private fit(first = false): void {
+    if (first) this.measureBar();
     const w = this.root.clientWidth;
     const size: Size = w >= WIDE ? "wide" : w >= MID ? "mid" : "narrow";
     if (size === this.size && !first) return;

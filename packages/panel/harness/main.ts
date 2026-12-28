@@ -11,10 +11,10 @@ const markdown = new Marked({ gfm: true, breaks: true });
 const now = Date.now();
 const at = (min: number) => new Date(now - min * 60_000).toISOString();
 
-const swatch = (label: string, hue: number) =>
+const swatch = (label: string, hue: number, w = 640, h = 400) =>
   "data:image/svg+xml;utf8," +
   encodeURIComponent(
-    `<svg xmlns="http://www.w3.org/2000/svg" width="640" height="400"><rect width="640" height="400" fill="hsl(${hue},45%,35%)"/><circle cx="320" cy="230" r="120" fill="hsl(${hue},60%,70%)"/><text x="24" y="48" font-family="sans-serif" font-size="32" fill="white">${label}</text></svg>`,
+    `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}"><rect width="${w}" height="${h}" fill="hsl(${hue},45%,35%)"/><circle cx="${w / 2}" cy="${h / 2 + 30}" r="120" fill="hsl(${hue},60%,70%)"/><text x="24" y="48" font-family="sans-serif" font-size="32" fill="white">${label}</text></svg>`,
   );
 
 /** the human picked a lead for "tools" */
@@ -126,6 +126,24 @@ const cards: Card[] = [
     missing: ["/captures/flag-diff.png"],
     answers: [{ seq: 90, at: at(30), by: "human", comment: "What breaks for people on 1.3?" }],
     comments: [{ seq: 91, at: at(28), by: "agent", text: "The old --flag stops working; 1.3 configs that use it fail to load. Please choose." }],
+  },
+  {
+    // at some widths these fit in one row only while a scroll bar takes its room
+    id: "c43",
+    kind: "decide",
+    project: "game",
+    title: "Which opening shot?",
+    body: "Two openings, each four seconds, and both beside each other.\n\nThe first looks down from the giant's eyes. The second starts high over the ground and falls to it.\n\nThe one you pick is rendered to the end.",
+    options: ["The giant's eyes: its body and the small one are in the first frame", "From above: the foot lands beside the small one"],
+    recommend: 1,
+    attach: ["/captures/shot-eyes.png", "/captures/shot-above.png", "/captures/shot-both.png"],
+    media: { captions: ["The giant's eyes", "From above", "Side by side"] },
+    from: "Game Director",
+    session: "lead-game",
+    openedAt: at(9),
+    status: "open",
+    answers: [],
+    comments: [],
   },
   {
     id: "c4",
@@ -303,6 +321,9 @@ const fakeRuns: Snapshot["runs"] = [
 
 const media: Record<string, string> = {
   "/captures/ending-now.png": swatch("Now", 30),
+  "/captures/shot-eyes.png": swatch("Eyes", 100, 360, 640),
+  "/captures/shot-above.png": swatch("Above", 140, 360, 640),
+  "/captures/shot-both.png": swatch("Both", 180, 728, 640),
   "/captures/side-tank.png": swatch("Side tank", 200),
   "/captures/top-box.png": swatch("Top box", 30),
   "/captures/glass.png": swatch("Glass, full", 170),
