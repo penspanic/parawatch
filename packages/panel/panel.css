@@ -793,7 +793,10 @@
   min-height: 0;
   overflow-y: auto;
   overscroll-behavior: contain;
-  padding: 14px 36px 28px;
+  /* as wide with a scroll bar as without: pictures are laid out by width, and one row fewer took the
+     bar away, which made room for the row again, each frame. The bar stands in the padding */
+  scrollbar-gutter: stable;
+  padding: 14px calc(36px - var(--scrollbar, 0px)) 28px 36px;
 }
 .pw-body > .pw-wrap > * + * {
   margin-top: 16px;
@@ -1486,6 +1489,7 @@
   box-shadow: 0 0 0 2px var(--act), 0 14px 34px rgba(20, 24, 32, 0.18);
 }
 .pw-panel .pw-picture-frame {
+  position: relative;
   aspect-ratio: var(--ar, 1.6);
   overflow: hidden;
   background: var(--side);
@@ -1498,19 +1502,42 @@
   object-fit: contain;
   animation: pw-fade 300ms ease-out;
 }
+/* always there: the picture and the button under it do different things, and it says which is which */
+.pw-picture-larger {
+  position: absolute;
+  right: 8px;
+  bottom: 8px;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  padding: 0 8px;
+  border-radius: 6px;
+  background: rgba(0, 0, 0, 0.62);
+  color: #fff;
+  font-size: 12.5px;
+  font-weight: 600;
+  line-height: 24px;
+}
+.pw-picture-larger svg {
+  width: 13px;
+  height: 13px;
+}
+.pw-picture-frame:hover .pw-picture-larger {
+  background: rgba(0, 0, 0, 0.82);
+}
 @keyframes pw-fade {
   from {
     opacity: 0;
   }
 }
+/* the answer is a button of its own, apart from the picture over it */
 .pw-panel .pw-picture .pw-option {
   flex: 1;
-  border-radius: 0;
-  box-shadow: none;
-  background: transparent;
-}
-.pw-picture .pw-option:hover:not(:disabled) {
-  background: color-mix(in srgb, var(--act) 9%, transparent);
+  width: auto;
+  margin: 8px;
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: var(--face);
 }
 .pw-picture:has(.is-armed) {
   box-shadow: 0 0 0 2px var(--act), 0 0 0 6px color-mix(in srgb, var(--act) 22%, transparent);
@@ -2150,14 +2177,20 @@
   padding-left: 20px;
   padding-right: 20px;
 }
+.is-narrow .pw-body {
+  padding-right: calc(20px - var(--scrollbar, 0px));
+}
 /* on a phone the title goes up with the text, and the answer stays under the thumb */
 .is-narrow .pw-detail:has(> .pw-card) {
   overflow-y: auto;
+  scrollbar-gutter: stable;
   overscroll-behavior: contain;
 }
 .is-narrow .pw-card > .pw-body {
   flex: 1 0 auto;
   overflow: visible;
+  scrollbar-gutter: auto;
+  padding-right: 20px;
 }
 .is-narrow .pw-detail:has(> .pw-card) > .pw-backbar {
   position: sticky;
@@ -2239,6 +2272,9 @@
 .is-mid :is(.pw-head2, .pw-body, .pw-foot) {
   padding-left: 26px;
   padding-right: 26px;
+}
+.is-mid .pw-body {
+  padding-right: calc(26px - var(--scrollbar, 0px));
 }
 
 /* ------------------------------------------------------------------ one layout into the other */

@@ -5,6 +5,8 @@
 - An agent that ends its turn with a question or pictures only in chat is asked to put them on a card, once, when you have not written to it for five minutes. The `Stop` hook you already have does it (see [docs/agents.md](docs/agents.md#waking-a-claude-code-session)); Claude Code sessions of registered projects only.
 - With one project picked, the count beside For you is amber only while something of that project is new. A card waiting in another project kept it amber, so it looked as if a pull request you had seen was still new. The dots beside the projects follow the same rule.
 - Pull request news that leaves an agent nothing to do no longer wakes it: entering the merge queue, and passed CI on a branch with a merge queue when another session leads the project. It comes along with the next news or answer; the panel and `pr list` show it at once, as before.
+- On a card whose choices are pictures, each picture says View larger and the button that answers stands apart under it. They looked like one button, so seeing a picture larger seemed to need an answer. The pictures to pick from now come before the card's others (how it looked before), and the viewer goes through all of them.
+- A card's pictures no longer flicker between two layouts at some window sizes. Where a scroll bar takes room, it made the pictures fit in fewer rows, which took the bar away again, each frame.
 
 ## 0.4.10 (2026-12-28)
 
