@@ -348,7 +348,8 @@ export type EventBody =
   | { type: "pr.unlink"; pr: string }
   /** something happened on a pull request: read from GitHub, or reported by another tool */
   /** `late`: found by a reading long after the previous one, so it may be old news; it is not notified */
-  | { type: "pr.change"; pr: PrRef; change: PrChange; title?: string; by?: string; text?: string; source: "github" | "external"; late?: boolean }
+  /** `mergeQueue`: its base branch has a merge queue, so once its CI passed it still has to be put there */
+  | { type: "pr.change"; pr: PrRef; change: PrChange; title?: string; by?: string; text?: string; source: "github" | "external"; late?: boolean; mergeQueue?: boolean }
   /** news on an issue assigned to the human, read from GitHub; it wakes no agent */
   | { type: "issue.change"; issue: IssueRef; change: IssueChange; title?: string; by?: string; source: "github"; late?: boolean }
   /** a GitHub notification from another person came in, or got news; it wakes no agent */

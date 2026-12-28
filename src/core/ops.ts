@@ -630,6 +630,8 @@ export interface InboxItem {
   attach?: string[];
   /** the round it answers, when the card has been put back since: it is no answer to the card as it is now */
   earlier?: number;
+  /** nothing for this reader to do: it wakes no one, and is passed on with the next item that does */
+  quiet?: boolean;
 }
 
 const earlier = (card: Card, round: number | undefined) => (round !== undefined && round <= (card.rounds?.length ?? 0) ? round : undefined);
@@ -706,6 +708,20 @@ function inScope(
   return !f.project || project === f.project;
 }
 
+/**
+ * News on a pull request that leaves its reader nothing to do. Entering the merge queue is one: it
+ * lands, or its drop from the queue is told. Where there is a queue, passed CI is another for a
+ * worker, since the project's lead puts pull requests there; the lead, and a session on its own,
+ * may be waiting for just that.
+ */
+function isQuiet(ev: PwEvent & { type: "pr.change" }, project: string | undefined, f: InboxFilter, lead: (project?: string) => string | undefined): boolean {
+  if (ev.source !== "github") return false;
+  if (ev.change === "queued") return true;
+  if (ev.change !== "ci_passed" || !ev.mergeQueue || !f.session) return false;
+  const leader = lead(project);
+  return !!leader && !sameSession(leader, f.session);
+}
+
 /** Two machines that both read GitHub report the same change; the later report is an echo. */
 const ECHO_MS = 30 * 60_000;
 
@@ -778,7 +794,7 @@ export function inboxFrom(events: PwEvent[], after: Position | number, filter: I
       // a merged or closed pull request whose owner has ended needs no one: its news, the merge
       // itself and the bot comments after it, stays on the pull request
       if (filter.session && !sameSession(link.session, filter.session) && finished.has(ev.pr.key)) continue;
-      out.push({ seq: ev.seq, dev: ev.dev, at: ev.ts, kind: "pr", by: ev.by ?? ev.source, pr: { ref: ev.pr, change: ev.change, title: ev.title, text: ev.text, project: link.project } });
+      out.push({ seq: ev.seq, dev: ev.dev, at: ev.ts, kind: "pr", by: ev.by ?? ev.source, pr: { ref: ev.pr, change: ev.change, title: ev.title, text: ev.text, project: link.project }, ...(isQuiet(ev, link.project, filter, lead) ? { quiet: true } : {}) });
       continue;
     }
     if (ev.type === "card.close") {
@@ -1061,6 +1077,9 @@ function firstSeen(session: string, events: PwEvent[]): number {
   });
 }
 
+/** Whether any of these is worth waking an agent for. */
+const wakes = (items: InboxItem[]) => items.some((i) => !i.quiet);
+
 /**
  * Take what is in the inbox, as a wait does, with a way to put it back if it could not be passed
  * on. Putting it back does nothing once the cursor has moved again.
@@ -1068,7 +1087,7 @@ function firstSeen(session: string, events: PwEvent[]): number {
 export function takeInbox(consumer: string, filter: InboxFilter): { items: InboxItem[]; undo: () => void } {
   const pos = readCursor(consumer);
   const items = inboxFrom(readEvents(), pos, filter);
-  if (!items.length) return { items, undo: () => {} };
+  if (!wakes(items)) return { items: [], undo: () => {} };
   const next = advance(pos, items);
   writeCursor(consumer, next);
   return {
@@ -1079,10 +1098,12 @@ export function takeInbox(consumer: string, filter: InboxFilter): { items: Inbox
   };
 }
 
-export function readInbox(consumer: string, filter: InboxFilter, move: boolean): InboxItem[] {
+/** What is in the inbox. For a wait (`waking`) it is empty until something in it is worth waking for. */
+export function readInbox(consumer: string, filter: InboxFilter, move: boolean, waking = false): InboxItem[] {
   const read = (take: boolean) => {
     const pos = readCursor(consumer);
     const items = inboxFrom(readEvents(), pos, filter);
+    if (waking && !wakes(items)) return [];
     if (take && items.length) writeCursor(consumer, advance(pos, items));
     return items;
   };
@@ -1098,7 +1119,7 @@ export function readInbox(consumer: string, filter: InboxFilter, move: boolean):
 const REREAD_MS = 30_000;
 
 /**
- * Block until the consumer has something in its inbox, or the timeout passes.
+ * Block until the consumer has something in its inbox worth waking for, or the timeout passes.
  * Returns the items (cursor advanced) or [] on timeout. Each poll looks at the files' size and
  * time only: many waits run at once for hours, and reading the logs costs more the longer they get.
  */
@@ -1131,7 +1152,7 @@ export async function waitInbox(
         // taken before reading, so an event written meanwhile makes the next poll read again
         const stamp = readerStamp(consumer);
         if (read?.stamp !== stamp || performance.now() - read.at >= REREAD_MS) {
-          items = readInbox(consumer, filter, true);
+          items = readInbox(consumer, filter, true, true);
           read = { stamp, at: performance.now() };
         }
       } catch (err) {
