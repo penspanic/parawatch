@@ -6,13 +6,14 @@ import { settingsFull, settingsLine } from "../../../src/core/model.js";
 import { inboxReason, newsWords } from "../../../src/core/words.js";
 import { Age, Icon, Lane, lateBy, Md, Out, refContext, RefText, RunName } from "./bits";
 import { ChatPane } from "./chat";
-import { basename, isMedia, stripFrontmatter, URL_RE } from "./files";
+import { basename, isMedia, isSound, stripFrontmatter, URL_RE } from "./files";
 import { buildMedia, lightChoice, openView } from "./gallery";
 import { splitInlineList } from "./inlineList";
 import { doing, newsOf, NONE, noteOf, prWait, same, under, waitingFor } from "./model";
 import { level, tilt } from "./motion";
 import { type Draft, type Panel, said } from "./panel";
 import { linkRefs } from "./refs";
+import { Sounds } from "./sounds";
 import { Timeline } from "./timeline";
 import { clean } from "./tree";
 import type { Card, CardRound, Comment, DeployView, InboxThread, IssueView, NewsItem, PrView, Reply, Run } from "./types";
@@ -161,7 +162,8 @@ function CardDetail({ p, c }: { p: Panel; c: Card }): JSX.Element {
   const shownAsChoice = new Set(pictures?.values() ?? []);
   const allMedia = (c.attach ?? []).filter((f) => isMedia(f) && !missing.has(f));
   const media = allMedia.filter((f) => !shownAsChoice.has(f));
-  const files = (c.attach ?? []).filter((f) => !isMedia(f) || missing.has(f));
+  const sounds = (c.attach ?? []).filter((f) => isSound(f) && !missing.has(f));
+  const files = (c.attach ?? []).filter((f) => !(isMedia(f) || isSound(f)) || missing.has(f));
   const last = c.rounds?.at(-1);
   // what is new on a card that came back reads after what the human said to it; with the agent, its notes follow the answer
   const talk = [...(open && last ? wordsOf(last) : []), ...c.comments].sort((a, b) => a.at.localeCompare(b.at));
@@ -220,6 +222,7 @@ function CardDetail({ p, c }: { p: Panel; c: Card }): JSX.Element {
             {files.map((f) => (missing.has(f) ? <MissingButton key={f} p={p} c={c} f={f} /> : <FileButton key={f} p={p} f={f} />))}
           </div>
         ) : null}
+        {sounds.length ? <Sounds p={p} card={c} files={sounds} instead={(f) => <FileButton p={p} f={f} />} /> : null}
         {/* what the human picks from comes before what is there to compare it with */}
         {pictures ? <Pictures p={p} c={c} by={pictures} among={allMedia} /> : null}
         {media.length ? <Gallery p={p} c={c} files={media} among={pictures ? allMedia : undefined} /> : null}
@@ -288,7 +291,8 @@ function Rounds({ p, c }: { p: Panel; c: Card }): JSX.Element {
 function Round({ p, c, r }: { p: Panel; c: Card; r: CardRound }): JSX.Element {
   const missing = new Set(c.missing ?? []);
   const media = (r.attach ?? []).filter((f) => isMedia(f) && !missing.has(f));
-  const files = [...(r.attach ?? []).filter((f) => !media.includes(f)), ...(r.open ?? [])];
+  const sounds = (r.attach ?? []).filter((f) => isSound(f) && !missing.has(f));
+  const files = [...(r.attach ?? []).filter((f) => !media.includes(f) && !sounds.includes(f)), ...(r.open ?? [])];
   const chosen = r.answers.find((a) => a.by === "human" && a.choice !== undefined && !a.late)?.choice;
   const talk = [...wordsOf(r), ...r.comments].sort((a, b) => a.at.localeCompare(b.at));
   // what the human attached to an answer
@@ -299,6 +303,7 @@ function Round({ p, c, r }: { p: Panel; c: Card; r: CardRound }): JSX.Element {
       {r.body && r.body !== c.body ? <Md p={p} text={linkRefs(splitInlineList(r.body), refContext(p, c))} cls="pw-md" /> : null}
       {r.action ? <code>{r.action}</code> : null}
       {media.length ? <Gallery p={p} c={{ ...c, ...r }} files={media} /> : null}
+      {sounds.length ? <Sounds p={p} card={r} files={sounds} instead={(f) => <FileButton p={p} f={f} />} /> : null}
       {files.length ? <div class="pw-refs">{files.map((f) => (missing.has(f) ? <MissingButton key={f} p={p} c={c} f={f} /> : <FileButton key={f} p={p} f={f} />))}</div> : null}
       {r.options?.length ? (
         <ol class="pw-round-options">
@@ -310,9 +315,22 @@ function Round({ p, c, r }: { p: Panel; c: Card; r: CardRound }): JSX.Element {
         </ol>
       ) : null}
       {talk.length ? <Talk p={p} c={c} talk={talk} /> : null}
-      {shown.some(isMedia) ? <Gallery p={p} files={shown.filter(isMedia)} /> : null}
-      {shown.some((f) => !isMedia(f)) ? <div class="pw-refs">{shown.filter((f) => !isMedia(f)).map((f) => <FileButton key={f} p={p} f={f} />)}</div> : null}
+      <Attached p={p} files={shown} />
     </div>
+  );
+}
+
+/** What the human attached to an answer. */
+function Attached({ p, files }: { p: Panel; files: string[] }): JSX.Element {
+  const media = files.filter(isMedia);
+  const sounds = files.filter(isSound);
+  const rest = files.filter((f) => !isMedia(f) && !isSound(f));
+  return (
+    <>
+      {rest.length ? <div class="pw-refs">{rest.map((f) => <FileButton key={f} p={p} f={f} />)}</div> : null}
+      {sounds.length ? <Sounds p={p} files={sounds} instead={(f) => <FileButton p={p} f={f} />} /> : null}
+      {media.length ? <Gallery p={p} files={media} /> : null}
+    </>
   );
 }
 
@@ -349,12 +367,7 @@ function Outcome({ p, c, left }: { p: Panel; c: Card; left: boolean }): JSX.Elem
               {a.choice !== undefined ? <b>{`${a.choice}  ${name}`}</b> : null}
               {a.comment ? <p>{a.comment}</p> : null}
               {a.late ? <small>{`Not used: answered${away ? ` on ${away}` : ""} at the same time as the answer above. The earlier one stands.`}</small> : away ? <small>{`Answered on ${away}`}</small> : null}
-              {a.attach?.length ? (
-                <div class="pw-refs">
-                  {a.attach.filter((f) => !isMedia(f)).map((f) => <FileButton key={f} p={p} f={f} />)}
-                </div>
-              ) : null}
-              {a.attach?.some(isMedia) ? <Gallery p={p} files={a.attach.filter(isMedia)} /> : null}
+              <Attached p={p} files={a.attach ?? []} />
             </div>
           </div>
         );

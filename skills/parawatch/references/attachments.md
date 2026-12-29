@@ -36,6 +36,15 @@ parawatch try -p game "Did the trail get better?" \
 
 Several comparisons on one card each get their own `--compare`. Pointing at a choice flips every comparison to that choice's picture, when `--option-attach` ties them.
 
+## Sounds
+
+Sounds (mp3, m4a, aac, wav, ogg, opus, flac) play on the card: attach the files themselves, each with a caption, rather than a video made only to carry them. One is heard at a time. `--option-attach` puts the choice's number on a sound too.
+
+```
+parawatch ask -p game "Which voice calls the hero?" -o "Boxes" -o "Glass" \
+  --attach "Boxes=/abs/boxes.mp3" --attach "Glass=/abs/glass.mp3" --option-attach "1=Boxes" --option-attach "2=Glass"
+```
+
 ## A grid of one size
 
 `--grid <columns>` lays the pictures out in columns of one width, so the same object in several looks lines up. The panel drops columns when it is too narrow.

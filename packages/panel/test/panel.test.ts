@@ -1163,6 +1163,91 @@ describe("redraws keep what the human is doing", () => {
   });
 });
 
+describe("sounds on a card", () => {
+  const two = card({ id: "c1", title: "Which voice?", options: ["Boxes", "Glass"], attach: ["/c/boxes.mp3", "/c/glass.mp3", "/c/notes.txt"], media: { captions: ["Boxes", null, null], options: [1, 2, null] } });
+  /** a sound's own state, which this environment does not keep: play and pause change it and tell */
+  const live = (a: HTMLAudioElement, length: number) => {
+    let paused = true;
+    Object.defineProperties(a, { paused: { get: () => paused }, duration: { value: length }, currentTime: { value: 0, writable: true } });
+    a.play = async () => {
+      paused = false;
+      a.dispatchEvent(new Event("play"));
+    };
+    a.pause = () => {
+      paused = true;
+      a.dispatchEvent(new Event("pause"));
+    };
+    a.dispatchEvent(new Event("loadedmetadata"));
+    return a;
+  };
+  const shown = async () => {
+    backend.mediaUrl.mockImplementation(async (f: string) => `blob:${f}`);
+    const p = mount(snapshot({ cards: [two] }));
+    await vi.waitFor(() => expect($$("audio[src]")).toHaveLength(2));
+    const [a, b] = $$<HTMLAudioElement>("audio").map((x, i) => live(x, i ? 75 : 4.4)) as [HTMLAudioElement, HTMLAudioElement];
+    await tick(5);
+    return { p, a, b };
+  };
+
+  it("play where they are, under their captions and choices, and other files stay buttons", async () => {
+    const { a } = await shown();
+    expect(texts(".pw-sound-name")).toEqual(["Boxes", "glass.mp3"]);
+    expect(texts(".pw-sound .pw-media-opt")).toEqual(["1", "2"]);
+    expect(texts(".pw-sound-time")).toEqual(["0:00 / 0:04", "0:00 / 1:15"]);
+    expect(texts(".pw-refs .pw-ref")).toEqual(["notes.txt"]);
+    button("Play Boxes")!.click();
+    await tick(5);
+    expect(a.paused).toBe(false);
+    expect(backend.open).not.toHaveBeenCalled();
+    button("Pause Boxes")!.click();
+    await tick(5);
+    expect(a.paused).toBe(true);
+    expect(button("Play Boxes")).toBeDefined();
+  });
+
+  it("are heard one at a time, and the one that gave way starts over", async () => {
+    const { a, b } = await shown();
+    button("Play Boxes")!.click();
+    a.currentTime = 2;
+    button("Play glass.mp3")!.click();
+    await tick(5);
+    expect([a.paused, b.paused, a.currentTime]).toEqual([true, false, 0]);
+    // one the human paused keeps its place
+    b.currentTime = 40;
+    button("Pause glass.mp3")!.click();
+    button("Play Boxes")!.click();
+    expect([a.paused, b.paused, b.currentTime]).toEqual([false, true, 40]);
+  });
+
+  it("go to the moment picked on the bar", async () => {
+    const { b } = await shown();
+    const bar = $$<HTMLInputElement>(".pw-sound-bar")[1]!;
+    bar.value = "30";
+    bar.dispatchEvent(new Event("input", { bubbles: true }));
+    await tick(5);
+    expect(b.currentTime).toBe(30);
+    expect(texts(".pw-sound-time")[1]).toBe("0:30 / 1:15");
+  });
+
+  it("keep playing when the card changes around them", async () => {
+    const { p, a } = await shown();
+    button("Play Boxes")!.click();
+    p.update(snapshot({ cards: [{ ...two, comments: [{ seq: 5, at: ago(0), by: "agent", text: "Louder now" }] }] }));
+    await tick(5);
+    expect($("audio")).toBe(a);
+    expect(a.paused).toBe(false);
+  });
+
+  it("that cannot be played are the button that opens the file", async () => {
+    const { a } = await shown();
+    a.dispatchEvent(new Event("error"));
+    await tick(5);
+    expect(texts(".pw-sound-name")).toEqual(["glass.mp3"]);
+    button("boxes.mp3")!.click();
+    expect(backend.open).toHaveBeenCalledWith("/c/boxes.mp3");
+  });
+});
+
 describe("laying out a row of pictures and videos", () => {
   function row(n: number): HTMLElement {
     const r = document.createElement("div");

@@ -84,6 +84,7 @@ describe("mediaResponse", () => {
 
   it("names the type from the extension", () => {
     expect(mediaType("/a/B.MOV")).toBe("video/quicktime");
+    expect(mediaType("/a/call.mp3")).toBe("audio/mpeg");
     expect(mediaType("/a/b.png")).toBe("image/png");
     expect(mediaType("/a/b.xyz")).toBe("application/octet-stream");
   });

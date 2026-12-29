@@ -329,7 +329,7 @@ describe("cli: helping agents get commands right", () => {
     const r = pw(["try", "-p", "app", "Look", "--attach", "/x/a.png", "--attach", "/x/b.png"]);
     expect(r.code).toBe(0);
     expect(r.out.trim()).toBe("c1");
-    expect(r.err).toMatch(/hint: 2 of 2 pictures .*parawatch edit c1/);
+    expect(r.err).toMatch(/hint: 2 of 2 pictures, .*parawatch edit c1/);
     const quiet = pw(["try", "-p", "app", "Look", "--attach", "A=/x/a.png", "--attach", "B=/x/b.png", "--compare", "A,B"]);
     expect(quiet.err).toBe("");
     expect(ok(["show", "c2"])).toContain("Attached: A: /x/a.png [compare 1]");
