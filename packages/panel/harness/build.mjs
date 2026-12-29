@@ -39,3 +39,13 @@ for (const [name, src, extra] of videos) {
     break;
   }
 }
+
+// and sounds for the card that asks which one
+for (const [name, src] of [
+  ["call-boxes.mp3", "sine=frequency=220:duration=4"],
+  ["call-glass.mp3", "sine=frequency=880:duration=3"],
+  ["long.wav", "sine=frequency=440:duration=75"],
+]) {
+  const out = `harness/out/media/${name}`;
+  if (!fs.existsSync(out)) spawnSync("ffmpeg", ["-v", "error", "-f", "lavfi", "-i", src, "-y", out], { stdio: "inherit" });
+}

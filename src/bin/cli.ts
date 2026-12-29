@@ -121,7 +121,7 @@ function cardCommand(kind: Card["kind"], name: string, summary: string) {
     .requiredOption("-p, --project <name>", "project this card belongs to")
     .option("-t, --task <task>", "task within the project")
     .option("-b, --body <text>", "two or three lines of context")
-    .option("--attach <[caption=]file>", "image, video or file to look at, with a short caption shown on it (repeatable)", collect)
+    .option("--attach <[caption=]file>", "image, video, sound or file to look at or listen to, with a short caption shown on it (repeatable)", collect)
     .option("--compare <attachments>", "show these attachments as one comparison the human flips between, by caption, file name or place: \"Before,After\" (repeatable)", collect)
     .option("--grid <columns>", "lay the attachments out in this many columns of one size", int)
     .option("--from <who>", "who is asking (defaults to the calling session's claimed title)")

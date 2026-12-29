@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Sounds play on the card (mp3, m4a, aac, wav, ogg, opus, flac): each has its caption, a play button and a bar to go to any moment, in the app and on the phone. They were a button with the file's name that opened the system's music player. One is heard at a time, and one that another took over from starts over when it is played again, so two can be compared.
 - An agent that ends its turn with a question or pictures only in chat is asked to put them on a card, once, when you have not written to it for five minutes. The `Stop` hook you already have does it (see [docs/agents.md](docs/agents.md#waking-a-claude-code-session)); Claude Code sessions of registered projects only.
 - The short message after an answer ("Sent to …") can be closed with its ×, or swept aside with a finger or the mouse. It lay over the list for five seconds, on a phone over its top, and in the app it also reached over the box an answer is written in.
 - The menu on the left of the inbox goes by keyboard. With an entry of it pressed, ↑ and ↓ open the one above or below, projects too; → goes into the list, where ↑ and ↓ move through its rows as before, and ← goes back to the menu. ⌥1 to ⌥6 (Alt on Windows) open For you, To do, Running, Waiting on others, Done today and Past cards from anywhere, also while an answer is being written.

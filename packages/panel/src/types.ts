@@ -50,7 +50,7 @@ export interface Backend {
   deployDecide?(key: string, decision: "approved" | "rejected"): Promise<void>;
   /** Open a file, app or URL with the system. */
   open(target: string): void;
-  /** A URL the panel can put in <img> or <video> for a file outside the vault. */
+  /** A URL the panel can put in <img>, <video> or <audio> for a file outside the vault. */
   mediaUrl(file: string): Promise<string | undefined>;
   /** Save pasted image data and return its path. */
   saveAttachment(data: ArrayBuffer, ext: string): Promise<string>;

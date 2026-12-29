@@ -1,5 +1,5 @@
 /**
- * Serves a card's picture or video to the window, with byte ranges. A video asks for the part it
+ * Serves a card's picture, video or sound to the window, with byte ranges. A video asks for the part it
  * needs (`Range: bytes=…`) when the human moves the playhead; Electron's `net.fetch` of a file URL
  * answers with the whole file instead, so Chromium took the video as one it cannot seek in and
  * snapped back to where it was playing. Kept apart from Electron so it can be tested.
@@ -15,6 +15,14 @@ const TYPES: Record<string, string> = {
   ".webm": "video/webm",
   ".mkv": "video/x-matroska",
   ".avi": "video/x-msvideo",
+  ".mp3": "audio/mpeg",
+  ".m4a": "audio/mp4",
+  ".aac": "audio/aac",
+  ".wav": "audio/wav",
+  ".ogg": "audio/ogg",
+  ".oga": "audio/ogg",
+  ".opus": "audio/ogg",
+  ".flac": "audio/flac",
   ".png": "image/png",
   ".jpg": "image/jpeg",
   ".jpeg": "image/jpeg",

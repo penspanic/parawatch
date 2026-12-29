@@ -183,6 +183,25 @@ const cards: Card[] = [
     comments: [],
   },
   {
+    // sounds to choose from, played on the card
+    id: "c32",
+    kind: "decide",
+    project: "game",
+    task: "sound",
+    title: "Which voice calls the hero?",
+    body: "The notes are the same, only the voice differs. The first one is in the clip now.",
+    options: ["Boxes: the old crowd calls in its own voice", "Glass: a marble rings", "Neither: write what you would like"],
+    recommend: 1,
+    attach: ["/captures/call-boxes.mp3", "/captures/call-glass.mp3", "/captures/a-longer-name-of-a-sound-that-was-never-given-a-caption-of-its-own.wav"],
+    media: { captions: ["Boxes", "Glass", null], options: [1, 2, null] },
+    from: "Game Director",
+    session: "lead-game",
+    openedAt: at(5),
+    status: "open",
+    answers: [],
+    comments: [],
+  },
+  {
     // more choices than a phone has room for beside the text
     id: "c25",
     kind: "decide",
@@ -337,6 +356,9 @@ const media: Record<string, string> = {
   "/captures/trail-off.mp4": "media/trail-off.mp4",
   "/captures/trail-on.mp4": "media/trail-on.mp4",
   "/captures/trail-long.mp4": "media/trail-long.mp4",
+  "/captures/call-boxes.mp3": "media/call-boxes.mp3",
+  "/captures/call-glass.mp3": "media/call-glass.mp3",
+  "/captures/a-longer-name-of-a-sound-that-was-never-given-a-caption-of-its-own.wav": "media/long.wav",
 };
 
 const toast = makeToast(document.getElementById("toast")!);

@@ -11,6 +11,7 @@ import { UserError } from "./errors.js";
 import type { CardMedia } from "./types.js";
 
 export const IMAGE_FILE = /\.(png|jpe?g|gif|webp|bmp|svg|avif|heic)$/i;
+export const SOUND_FILE = /\.(mp3|m4a|aac|wav|ogg|oga|opus|flac)$/i;
 export const VIDEO_FILE = /\.(mp4|mov|m4v|webm|mkv|avi)$/i;
 const MAX_GRID = 6;
 const MAX_CAPTION = 80;
@@ -133,19 +134,20 @@ export function hasMedia(media: CardMedia | undefined): media is CardMedia {
  * apart without reading the body: printed on stderr, never blocking.
  */
 export function mediaHints(card: { id: string; attach?: string[]; options?: string[]; media?: CardMedia }): string[] {
-  const shown = (card.attach ?? []).filter((f) => IMAGE_FILE.test(f) || VIDEO_FILE.test(f));
+  const isShown = (f: string) => IMAGE_FILE.test(f) || VIDEO_FILE.test(f) || SOUND_FILE.test(f);
+  const shown = (card.attach ?? []).filter(isShown);
   const out: string[] = [];
   if (shown.length < 2) return out;
   const caps = card.media?.captions ?? [];
-  const missing = (card.attach ?? []).filter((f, i) => (IMAGE_FILE.test(f) || VIDEO_FILE.test(f)) && !caps[i]).length;
+  const missing = (card.attach ?? []).filter((f, i) => isShown(f) && !caps[i]).length;
   if (missing) {
     out.push(
-      `hint: ${missing} of ${shown.length} pictures and videos have no caption. Name each one on the picture itself: ` +
+      `hint: ${missing} of ${shown.length} pictures, videos and sounds have no caption. Name each one where it shows: ` +
         `parawatch edit ${card.id} --attach "Now=/abs/now.png" --attach "Ring only=/abs/ring.png" (see parawatch guide attachments)`,
     );
   }
   if (card.options?.length && !card.media?.options?.some((o) => o) && shown.length >= card.options.length) {
-    out.push(`hint: if each choice has its own picture, tie them together so the picture shows beside its choice: --option-attach "1=Now" --option-attach "2=Ring only"`);
+    out.push(`hint: if each choice has its own picture or sound, tie them together so it is seen which is whose: --option-attach "1=Now" --option-attach "2=Ring only"`);
   }
   return out;
 }

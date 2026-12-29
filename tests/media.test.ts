@@ -47,6 +47,7 @@ describe("captions on attachments", () => {
   it("hints when pictures have no captions", () => {
     const two = ["/a/1.png", "/a/2.png"];
     expect(mediaHints({ id: "c1", attach: two })[0]).toMatch(/2 of 2 pictures.*parawatch edit c1 --attach/);
+    expect(mediaHints({ id: "c1", attach: ["/a/1.mp3", "/a/2.wav"], media: { captions: ["A", null] } })[0]).toMatch(/1 of 2 pictures, videos and sounds/);
     expect(mediaHints({ id: "c1", attach: two, media: { captions: ["A", "B"] } })).toEqual([]);
     expect(mediaHints({ id: "c1", attach: ["/a/1.png", "/a/log.txt"] })).toEqual([]);
     expect(mediaHints({ id: "c1", attach: two, options: ["A", "B"], media: { captions: ["A", "B"] } })[0]).toMatch(/--option-attach/);
