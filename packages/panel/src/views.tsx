@@ -11,7 +11,7 @@ import { type Lane, Scene } from "./scene";
 import { Timeline } from "./timeline";
 
 const VIEW_SHORT: Record<Listed, string> = { ...VIEW_WORD, waiting: "Waiting", done: "Done" };
-const VIEW_ICON: Record<Listed, string> = { you: "user", todo: "square-check", running: "activity", waiting: "hourglass", done: "circle-check", past: "history" };
+const VIEW_ICON: Record<Listed, string> = { you: "user", todo: "square-check", running: "activity", waiting: "hourglass", done: "circle-check", replies: "message-square-reply", past: "history" };
 
 export function App({ p }: { p: Panel }): JSX.Element {
   if (!p.snapshot)
@@ -90,6 +90,7 @@ function Tools({ p }: { p: Panel }): JSX.Element {
 }
 
 function viewCount(p: Panel, v: Listed): number {
+  if (v === "replies") return p.items(v).filter((i) => i.fresh).length;
   return p.items(v).filter((i) => !i.tucked).length;
 }
 
@@ -165,6 +166,11 @@ function ListHead({ p }: { p: Panel }): JSX.Element {
   return (
     <div class="pw-top pw-listhead">
       <h2 class="pw-one">{p.view === "project" ? p.project : VIEW_WORD[p.view]}</h2>
+      {p.view === "replies" && p.backend.exchangesRead && p.items().some((i) => i.fresh) ? (
+        <button class="pw-readall" onClick={() => p.readAll()}>
+          Mark all read
+        </button>
+      ) : null}
       {p.view === "project" && p.size === "narrow" ? (
         <button class="pw-icon-btn" title="Show every project" aria-label="Show every project" onClick={() => p.setView("you")}>
           <Icon p={p} name="x" />
@@ -341,7 +347,7 @@ function Row({ p, i, view }: { p: Panel; i: Item; view: View }): JSX.Element {
     >
       <span class="pw-item-top">
         {i.verb ? <b>{i.verb}</b> : <span class={`pw-dot is-${i.tone}`} />}
-        <span class="pw-one">{view === "project" ? (i.num ?? (i.verb ? "" : i.was)) : [i.project, i.num].filter(Boolean).join(" ")}</span>
+        <span class="pw-one">{view === "project" ? (i.num ?? i.who ?? (i.verb ? "" : i.was)) : i.who ? [i.project, i.who].filter(Boolean).join(" · ") : [i.project, i.num].filter(Boolean).join(" ")}</span>
         {i.dated && i.at ? <time class="pw-age">{new Date(i.at).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" })}</time> : <Age at={i.at} />}
       </span>
       <span class="pw-item-title">{i.title}</span>
@@ -356,6 +362,7 @@ const EMPTY: Record<Listed, string> = {
   running: "No session is running",
   waiting: "Nothing waits on others",
   done: "Nothing finished today",
+  replies: "Nothing said in the last three days",
   past: "No closed cards",
 };
 
@@ -364,6 +371,12 @@ function Nothing({ p, view }: { p: Panel; view: View }): JSX.Element {
     return (
       <div class="pw-nothing">
         <p>{p.pastError ? `Past cards could not be read: ${p.pastError}` : p.past ? `No card with “${p.pastText.trim()}”${p.pastProject ? ` in ${p.pastProject}` : ""}` : "Loading…"}</p>
+      </div>
+    );
+  if (view === "replies" && !p.snapshot?.exchanges)
+    return (
+      <div class="pw-nothing">
+        <p>Reading what was said…</p>
       </div>
     );
   return (
@@ -567,7 +580,7 @@ function Narrow({ p }: { p: Panel }): JSX.Element {
             <Tools p={p} />
           </div>
           <Trouble p={p} />
-          {p.view === "past" ? <PastHead p={p} /> : p.view === "project" ? <ListHead p={p} /> : null}
+          {p.view === "past" ? <PastHead p={p} /> : p.view === "project" || p.view === "replies" ? <ListHead p={p} /> : null}
           <List p={p} view={p.view} />
           <Nav p={p} short />
         </>

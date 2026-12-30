@@ -4,7 +4,7 @@ import type { ChatState } from "../../../src/core/chatTypes.js";
 import type { PastCards, PastQuery } from "../../../src/core/past.js";
 
 export type { ChatItem, ChatSettings, ChatState, ChatView } from "../../../src/core/chatTypes.js";
-export type { Answer, Card, CardKind, CardRound, Comment, DeployView, InboxThread, IssueView, Listener, NewsItem, PrView, Project, Run, RunState, Snapshot } from "../../../src/core/types.js";
+export type { Answer, Card, CardKind, CardRound, Comment, DeployView, Exchange, InboxThread, IssueView, Listener, NewsItem, PrView, Project, Run, RunState, Snapshot } from "../../../src/core/types.js";
 
 export type { PastCards, PastQuery } from "../../../src/core/past.js";
 
@@ -44,6 +44,8 @@ export interface Backend {
   ignorePr?(key: string, ignore: boolean): Promise<void>;
   /** The human saw these pull requests on their turn: they stop being marked new and counted in the badge. Hosts without it never mark them seen. */
   prsSeen?(keys: string[]): Promise<void>;
+  /** The human read these answers of sessions (`Exchange.id`). Hosts without it never mark them read. */
+  exchangesRead?(ids: string[]): Promise<void>;
   /** Mark a GitHub notification read, on GitHub too. Hosts without it show no button. */
   inboxDone?(key: string): Promise<void>;
   /** Approve or reject a deployment waiting for the human. Hosts without it show only the link. */

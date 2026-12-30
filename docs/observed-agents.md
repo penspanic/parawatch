@@ -13,6 +13,10 @@ A run belongs to a project by, in order: a claim; its working directory, unless 
 
 When a session's turn ends with a question for the human and no card, parawatch lists it under ASKED IN CHAT. It reads the Claude desktop app's end-of-turn summary when there is one, else a question at the end of the last message. It is a guess, so agents are told to put questions on cards.
 
+## Replies
+
+The app also reads from the same logs what you wrote to each session and the message its turn ended with, for the last three days. Only words Claude Code marks as typed by a person count; messages from other sessions, notices of finished jobs and jobs run with `codex exec` do not. What a session reports after its answer without you having written again is kept apart as a later report. With the Claude desktop app, an answer you saw there while it was the last message counts as read. When a log is first read, the app looks back at most 64 MB in it.
+
 ## Adding a runtime
 
 An adapter is one file in `src/adapters/` that implements:

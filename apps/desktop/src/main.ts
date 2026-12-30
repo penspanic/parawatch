@@ -6,9 +6,9 @@
 import { execFile, execFileSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
-import { app, autoUpdater as squirrel, BrowserWindow, clipboard, ClipboardItem, dialog, ipcMain, Menu, nativeImage, nativeTheme, Notification, protocol, shell, systemPreferences, Tray } from "electron";
+import { app, autoUpdater as squirrel, BrowserWindow, clipboard, ClipboardItem, dialog, ipcMain, Menu, nativeImage, nativeTheme, Notification, protocol, shell, systemPreferences, Tray, powerMonitor } from "electron";
 import { readClient, recordClient, versionSkew } from "../../../src/core/clients.js";
-import { answerCard, dismissCard, endedSessions, hideRun, holdListeners, makeLead, readState, releaseListeners, ignorePr, markPrsSeen, setIssueAside, UserError } from "../../../src/core/ops.js";
+import { answerCard, dismissCard, endedSessions, hideRun, holdListeners, makeLead, readState, releaseListeners, ignorePr, markExchangesRead, markPrsSeen, setIssueAside, UserError } from "../../../src/core/ops.js";
 import { CodexWaker, thisMachine } from "../../../src/core/codexWake.js";
 import { cardContextLine, inAppUrl, resolveGoto } from "../../../src/core/desktop.js";
 import { followEvents } from "../../../src/core/follow.js";
@@ -17,6 +17,9 @@ import { desktopPidPath } from "../../../src/core/integrate.js";
 import { allowedSite, siteForPr } from "../../../src/core/sites.js";
 import { allAnswers, cardFiles } from "../../../src/core/state.js";
 import { dayStart, type PastQuery } from "../../../src/core/past.js";
+import { ExchangeLog } from "../../../src/adapters/exchanges.js";
+import { EXCHANGES_KEPT_MS, sessionsOf } from "../../../src/core/exchanges.js";
+import { seenInApp } from "../../../src/core/ownExchanges.js";
 import { past, snapshot as takeSnapshot } from "../../../src/core/snapshot.js";
 import { appendEvent, attachmentsDir, deviceName, homeDir, keepAttachment, sharedDir } from "../../../src/core/store.js";
 import { asksFor, decideDeploy } from "../../../src/core/deploys.js";
@@ -207,11 +210,28 @@ function serveDeployAsks(): void {
   }
 }
 
+/** What the human said to this machine's sessions and what came back. */
+const talkLog = new ExchangeLog(EXCHANGES_KEPT_MS);
+/** the logs were read once: before that, "nothing was said" would be wrong, here and for the other machines */
+let looked = false;
+
+/** Read what the sessions' logs got, then show it. The first look back takes a second or two and holds nothing up. */
+function look(): void {
+  void talkLog
+    .read()
+    .then(() => {
+      looked = true;
+      markExchangesRead(seenInApp(talkLog.talks(), powerMonitor.getSystemIdleTime() < 60));
+    })
+    .catch((err: unknown) => logger.warn("reading what sessions answered failed:", err instanceof Error ? err.message : String(err)))
+    .finally(refresh);
+}
+
 function refresh(): void {
   wakeCodex();
   serveDeployAsks();
   try {
-    latest = takeSnapshot({ sinceHours: settings.sinceHours, closedSince: dayStart() });
+    latest = takeSnapshot({ sinceHours: settings.sinceHours, closedSince: dayStart(), talks: looked ? talkLog.talks() : undefined });
     lastError = undefined;
     const alerts = [...newlyYourTurn(latest, turns), ...newlyStuck(latest, stuck)];
     if (stuckPrimed && settings.notify) for (const a of alerts) queueAlert(a);
@@ -233,7 +253,7 @@ function refresh(): void {
 function scheduleRefresh(): void {
   if (refreshTimer) clearTimeout(refreshTimer);
   const visible = !!win && !win.isDestroyed() && win.isVisible() && !win.isMinimized();
-  refreshTimer = setTimeout(refresh, visible ? 10_000 : 60_000);
+  refreshTimer = setTimeout(look, visible ? 10_000 : 60_000);
 }
 
 /**
@@ -947,6 +967,11 @@ function registerIpc(): void {
     markPrsSeen(keys);
     refresh();
   });
+  ipcMain.handle("pw:exchanges-read", (_e, ids: string[]) => {
+    if (!Array.isArray(ids) || ids.some((k) => typeof k !== "string")) return;
+    markExchangesRead(ids);
+    refresh();
+  });
   ipcMain.handle("pw:deploy-decide", async (_e, key: string, decision: "approved" | "rejected") => {
     if (decision !== "approved" && decision !== "rejected") throw new UserError("Approve or reject");
     await decideDeploy(readState(), key, decision);
@@ -961,7 +986,7 @@ function registerIpc(): void {
     refresh();
   });
   ipcMain.handle("pw:goto", async (_e, target: string) => {
-    const g = resolveGoto(target, readState(), latest?.runs);
+    const g = resolveGoto(target, readState(), latest && [...latest.runs, ...sessionsOf(latest.exchanges, latest.runs)]);
     if (g.card) clipboard.writeText(cardContextLine(g.card));
     if (g.codex) {
       if (!g.url) throw new UserError(`${g.name} runs on ${g.device}. Open it there in the Codex app.`);
@@ -1142,6 +1167,7 @@ if (!app.requestSingleInstanceLock()) {
     createWindow();
     createTray();
     refresh();
+    look();
     stopFollowing = followEvents(onEvent);
     watchGithub();
     hostChats();

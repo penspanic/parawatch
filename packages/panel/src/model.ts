@@ -1,16 +1,17 @@
 /** What each part of the screen lists, as plain data worked out from a snapshot. */
 import { cardStart, isLeft, isReview, lastWord, LEFT_OLD_MS, needs, projectOf, todos, waitingPrs, type Need } from "../../../src/core/needs.js";
 import { dayStart, having } from "../../../src/core/past.js";
+import { isUnread } from "../../../src/core/exchanges.js";
 import { inboxReason, newsWords } from "../../../src/core/words.js";
 import { clean } from "./tree";
-import type { Card, IssueView, Listener, NewsItem, PrView, Run, Snapshot } from "./types";
+import type { Card, Exchange, IssueView, Listener, NewsItem, PrView, Run, Snapshot } from "./types";
 
 /** The lists of every project, and `project`: everything of the one picked. */
-export type View = "you" | "todo" | "running" | "waiting" | "done" | "past" | "project";
+export type View = "you" | "todo" | "running" | "waiting" | "done" | "replies" | "past" | "project";
 /** The lists of what is going on now. `past` is the one the human looks things up in. */
-export const VIEWS: Listed[] = ["you", "todo", "running", "waiting", "done"];
+export const VIEWS: Listed[] = ["you", "todo", "running", "waiting", "done", "replies"];
 export type Listed = Exclude<View, "project">;
-export const VIEW_WORD: Record<Listed, string> = { you: "For you", todo: "To do", running: "Running", waiting: "Waiting on others", done: "Done today", past: "Past cards" };
+export const VIEW_WORD: Record<Listed, string> = { you: "For you", todo: "To do", running: "Running", waiting: "Waiting on others", done: "Done today", replies: "Replies", past: "Past cards" };
 export type Tone = "you" | "go" | "bad" | "wait" | "rest";
 
 export interface Item {
@@ -21,6 +22,8 @@ export interface Item {
   project?: string;
   /** `#12`, for a pull request or an issue */
   num?: string;
+  /** the session it was said in, beside the project */
+  who?: string;
   /** who it comes from, or what it waits on */
   sub?: string;
   at?: string;
@@ -31,6 +34,8 @@ export interface Item {
   counts?: boolean;
   /** on the human's turn and not seen yet */
   unseen?: boolean;
+  /** an answer the human has not read */
+  fresh?: boolean;
   /** the heading it sits under in its list */
   group?: string;
   /** the heading it has in its own list, when shown with everything else of its project */
@@ -211,6 +216,35 @@ export function doneItems(s: Snapshot, now = Date.now()): Item[] {
   for (const r of s.runs) if (r.done && r.kind === "session") out.push({ key: `run:${r.id}`, title: clean(r.done), verb: "Finished", project: projectOf(r, s), sub: r.name ?? r.title, at: r.lastActivity, tone: "rest", run: r });
   const today = dayStart(now);
   return out.filter((i) => (i.at ?? "") >= today).sort((a, b) => (b.at ?? "").localeCompare(a.at ?? ""));
+}
+
+/** What an exchange without an answer says in its place. */
+export function noAnswer(x: Exchange, s: Snapshot): string {
+  const r = s.runs.find((y) => y.id === x.session);
+  return x.stopped ? "Stopped before an answer" : r && isLive(r) ? doing(r, s) : "No answer yet";
+}
+
+/**
+ * What the human said to sessions, with what came back: answers they have not read first, then what
+ * is being answered, then the rest under the day it was said. `reading` keeps its place in the first
+ * group while it is open, though it is read by now.
+ */
+export function replyItems(s: Snapshot, nameOf: (r: Run) => string, reading?: string, now = Date.now()): Item[] {
+  const item = (x: Exchange, over: Partial<Item>): Item => {
+    const r = s.runs.find((y) => y.id === x.session);
+    return { key: `said:${x.id}`, title: clean(x.said), project: x.project, who: r ? nameOf(r) : x.from, sub: x.answer ? clean(x.answer.slice(0, 600)) : noAnswer(x, s), at: x.at, tone: "rest", ...over };
+  };
+  const fresh: Item[] = [];
+  const pending: Item[] = [];
+  const rest: Item[] = [];
+  for (const x of s.exchanges ?? []) {
+    const r = s.runs.find((y) => y.id === x.session);
+    if (isUnread(x) || `said:${x.id}` === reading) fresh.push(item(x, { group: "Not read yet", at: x.answeredAt, tone: isUnread(x) ? "go" : "rest", fresh: isUnread(x) }));
+    else if (!x.answer && !x.stopped && r && isLive(r)) pending.push(item(x, { group: "Being answered", tone: "wait" }));
+    else rest.push(item(x, { group: dayName(x.at, now), dated: true }));
+  }
+  fresh.sort((a, b) => (b.at ?? "").localeCompare(a.at ?? ""));
+  return [...fresh, ...pending, ...rest];
 }
 
 /** Runs that nothing on screen runs under. */

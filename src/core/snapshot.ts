@@ -1,15 +1,18 @@
 import fs from "node:fs";
 import path from "node:path";
 import { deployViews } from "./deployViews.js";
+import type { Talk } from "../adapters/exchanges.js";
+import { joinExchanges } from "./exchanges.js";
 import { inboxViews, issueViews, newsViews, prViews, keyOf, parsePrRef, readCache, githubConfig, githubFailing } from "./github.js";
 import { endedSessions, leadOf, linkPr, listeners, readState } from "./ops.js";
+import { othersExchanges, ownExchanges, shareExchanges } from "./ownExchanges.js";
 import { closedSince, pastCards, type PastCards, type PastQuery } from "./past.js";
 import { knownRepos, projectRepo } from "./repos.js";
 import { collectRuns } from "./runs.js";
 import { cardFiles, type State } from "./state.js";
 import { deviceName, eventFiles, sharedDir } from "./store.js";
 import { syncedHere } from "./sync.js";
-import { SCHEMA_VERSION, type Card, type Run, type Snapshot } from "./types.js";
+import { SCHEMA_VERSION, type Card, type Exchange, type Run, type Snapshot } from "./types.js";
 
 export type { Snapshot };
 
@@ -17,9 +20,11 @@ export type { Snapshot };
  * `closedSince`: also carry the cards closed since that moment, newest first, so a panel can show
  * them again. Off by default; open and answered cards are always there, older ones come from `past`.
  *
+ * `talks`: what the human said in this machine's sessions, from a process that follows the logs.
+ *
  * GitHub is read from the last reading only; `syncGithub` refreshes it.
  */
-export function snapshot(opts: { sinceHours?: number; project?: string; closedSince?: string; keepRepeats?: boolean } = {}): Snapshot {
+export function snapshot(opts: { sinceHours?: number; project?: string; closedSince?: string; keepRepeats?: boolean; talks?: Talk[] } = {}): Snapshot {
   let state = readState();
   const runs = collectRuns(state, { sinceHours: opts.sinceHours ?? 6, project: opts.project, keepRepeats: opts.keepRepeats });
   if (linkCreatedPrs(runs, state)) state = readState();
@@ -53,6 +58,7 @@ export function snapshot(opts: { sinceHours?: number; project?: string; closedSi
   if (deploys && opts.project) deploys = deploys.filter((d) => d.project === opts.project);
   let news = newsViews(state, new Date(Date.now() - 24 * 3_600_000).toISOString(), runs);
   if (opts.project) news = news.filter((n) => n.project === opts.project);
+  const exchanges = opts.talks && exchangeViews(opts.talks, state, runs).filter((x) => !opts.project || x.project === opts.project);
   return {
     v: SCHEMA_VERSION,
     generatedAt: new Date().toISOString(),
@@ -65,10 +71,18 @@ export function snapshot(opts: { sinceHours?: number; project?: string; closedSi
     inbox,
     deploys,
     news,
+    exchanges,
     github: { enabled, fetchedAt: cache.fetchedAt, error: cache.error, failing: githubFailing(cache) || undefined, failedBy: cache.failedBy, failedAt: cache.failedAt, unreachable: cache.unreachable },
     listeners: listeners(),
     devices: sharedDir() ? { me: deviceName(), others: eventFiles().map((f) => f.device).filter((d) => d !== deviceName()) } : undefined,
   };
+}
+
+/** This machine's exchanges and the other machines', and this machine's written down for them. */
+function exchangeViews(talks: Talk[], state: State, runs: Run[]): Exchange[] {
+  const own = ownExchanges(talks, state, runs);
+  shareExchanges(own);
+  return joinExchanges(own, othersExchanges(), state.readExchanges);
 }
 
 /**

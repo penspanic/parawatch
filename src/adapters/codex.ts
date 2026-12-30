@@ -38,7 +38,7 @@ function messageText(p: Record<string, unknown>): string {
     .trim();
 }
 
-function promptBlock(p: Record<string, unknown>): string | undefined {
+export function promptBlock(p: Record<string, unknown>): string | undefined {
   const c = p.content;
   if (!Array.isArray(c)) return undefined;
   for (const b of c.filter(isObj)) {
@@ -162,7 +162,7 @@ export function readCodexLog(head: unknown[], tail: unknown[], rawHead?: () => s
   return run;
 }
 
-function dayDirs(root: string, sinceMs: number, now: number): string[] {
+export function dayDirs(root: string, sinceMs: number, now: number): string[] {
   const out: string[] = [];
   const day = 86_400_000;
   for (let t = sinceMs - day; t <= now + day; t += day) {

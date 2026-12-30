@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { layoutMedia } from "../src/gallery";
 import { Panel, type PanelHost } from "../src/panel";
 import { spanLabel } from "../src/timeline";
-import type { Backend, Card, DeployView, InboxThread, IssueView, NewsItem, PastQuery, PrView, Run, Snapshot } from "../src/types";
+import type { Backend, Card, DeployView, Exchange, InboxThread, IssueView, NewsItem, PastQuery, PrView, Run, Snapshot } from "../src/types";
 import { pastCards } from "../../../src/core/past.js";
 
 /**
@@ -1459,5 +1459,109 @@ describe("the Refresh button", () => {
     mount(snapshot(), { refresh });
     refreshButton().click();
     expect(refresh).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("replies", () => {
+  const said = (session: string, min: number, over: Partial<Exchange> = {}): Exchange => ({ id: `${session}@${ago(min)}`, session, runtime: "claude-code", at: ago(min), said: `words ${min}`, project: "app", from: `Session ${session}`, ...over });
+  const answered = (session: string, min: number, over: Partial<Exchange> = {}) => said(session, min, { answer: `**answer** ${min}`, answeredAt: ago(min - 1), ...over });
+  const focused = () => vi.spyOn(document, "hasFocus").mockReturnValue(true);
+  const list = () => $$(".pw-list .pw-group").map((g) => [g.querySelector(".pw-group-head")?.textContent, ...[...g.querySelectorAll(".pw-item-title")].map((t) => t.textContent)]);
+
+  it("lists answers not read first, then what is being answered, then the days", () => {
+    mount(
+      snapshot({
+        runs: [run({ id: "s1", title: "One" })],
+        exchanges: [said("s1", 2), answered("s2", 10), answered("s3", 20, { read: true }), said("s4", 30, { stopped: true }), answered("s5", 60 * 30)],
+      }),
+    );
+    expect(count("replies")).toBe("2");
+    open("replies");
+    expect(list()).toEqual([
+      ["Not read yet", "words 10", "words 1800"],
+      ["Being answered", "words 2"],
+      ["Today", "words 20", "words 30"],
+    ]);
+    expect(row(`said:s2@${ago(10)}`)!.textContent).toContain("app · Session s2");
+    expect(row(`said:s2@${ago(10)}`)!.textContent).toContain("answer 10");
+    expect(row(`said:s4@${ago(30)}`)!.textContent).toContain("Stopped before an answer");
+  });
+
+  it("never counts as something that needs the human", () => {
+    mount(snapshot({ exchanges: [answered("s2", 10)] }));
+    expect(count("you")).toBe("0");
+  });
+
+  it("marks an answer read once it was open for a moment, and keeps it in its place meanwhile", () => {
+    vi.useRealTimers();
+    vi.useFakeTimers({ now: NOW });
+    const focus = focused();
+    backend.exchangesRead = vi.fn(async () => {});
+    const x = answered("s2", 10);
+    mount(snapshot({ exchanges: [x, answered("s3", 20)] }));
+    open("replies");
+    pick(`said:${x.id}`);
+    expect(detail().textContent).toContain("**answer** 10");
+    expect(backend.exchangesRead).not.toHaveBeenCalled();
+    vi.advanceTimersByTime(2500);
+    expect(backend.exchangesRead).toHaveBeenCalledWith([x.id]);
+    expect(count("replies")).toBe("1");
+    expect(list()[0]).toEqual(["Not read yet", "words 10", "words 20"]);
+    pick(`said:s3@${ago(20)}`);
+    expect(list()).toEqual([["Not read yet", "words 20"], ["Today", "words 10"]]);
+    focus.mockRestore();
+    vi.useRealTimers();
+  });
+
+  it("marks all of them read at once", () => {
+    backend.exchangesRead = vi.fn(async () => {});
+    mount(snapshot({ exchanges: [answered("s2", 10), answered("s3", 20), answered("s4", 30, { read: true })] }));
+    open("replies");
+    button("Mark all read")!.click();
+    expect(backend.exchangesRead).toHaveBeenCalledWith([`s2@${ago(10)}`, `s3@${ago(20)}`]);
+    expect(count("replies")).toBe("0");
+    expect(button("Mark all read")).toBeUndefined();
+  });
+
+  it("shows the last report when more came after the answer, and opens the session", () => {
+    const x = answered("s2", 10, { later: { n: 3, at: ago(2), text: "All of it landed" } });
+    mount(snapshot({ exchanges: [x] }));
+    open("replies");
+    pick(`said:${x.id}`);
+    expect(detail().textContent).toContain("The last of 3 reports since");
+    expect(detail().textContent).toContain("All of it landed");
+    button("Open session")!.click();
+    expect(backend.goto).toHaveBeenCalledWith("s2");
+  });
+
+  it("folds long words under the first of them", () => {
+    const x = answered("s2", 10, { said: "please ".repeat(60) + "\nand the end" });
+    mount(snapshot({ exchanges: [x] }));
+    open("replies");
+    pick(`said:${x.id}`);
+    expect(detail().textContent).not.toContain("and the end");
+    button("All you said")!.click();
+    expect(detail().textContent).toContain("and the end");
+  });
+
+  it("offers no session that cannot be opened from here", () => {
+    const x = answered("s2", 10, { device: "pc" });
+    mount(snapshot({ exchanges: [x] }));
+    open("replies");
+    pick(`said:${x.id}`);
+    expect(button("Open session")).toBeUndefined();
+    expect(detail().textContent).toContain("Runs on pc");
+  });
+
+  it("shows in a project what is going on, not the days before", () => {
+    mount(snapshot({ runs: [run({ id: "s1", title: "One" })], exchanges: [said("s1", 2), answered("s2", 10), answered("s3", 20, { read: true }), answered("s4", 25, { project: "game" })] }));
+    $(`[data-project="app"]`)!.click();
+    expect(list().find((g) => g[0] === "Replies")).toEqual(["Replies", "words 10", "words 2"]);
+  });
+
+  it("opens by its key", () => {
+    mount(snapshot({ exchanges: [answered("s2", 10)] }));
+    key("^", { code: "Digit6", altKey: true });
+    expect($(".pw-listhead h2")!.textContent).toBe("Replies");
   });
 });

@@ -3,6 +3,7 @@
  * through the relay. What only a machine can do (open a file, jump into a session, run Codex) says
  * where to do it instead.
  */
+import { sessionsOf } from "../../../src/core/exchanges.js";
 import type { Backend, Reply, Run } from "@parawatch/panel";
 import type { Space } from "./space";
 import { cardFiles } from "../../../src/core/state.js";
@@ -40,7 +41,8 @@ export function phoneBackend(space: Space, openUrl: (url: string) => void, notic
     return c;
   };
   const runOf = (id: string): Run | undefined => {
-    const runs = space.snapshot().runs;
+    const s = space.snapshot();
+    const runs = [...s.runs, ...sessionsOf(s.exchanges, s.runs)];
     const same = (a: string, b: string) => a.startsWith(b) || b.startsWith(a);
     let r = runs.find((x) => same(x.id, id));
     // a subagent opens the session it works under
@@ -82,6 +84,11 @@ export function phoneBackend(space: Space, openUrl: (url: string) => void, notic
 
     async hideRun(id: string) {
       await space.append({ type: "run.hide", run: id });
+    },
+
+    async exchangesRead(ids: string[]) {
+      const known = space.state().readExchanges;
+      for (const id of ids) if (!known.has(id)) await space.append({ type: "exchange.read", exchange: id });
     },
 
     async goto(target: string) {

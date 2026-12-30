@@ -47,6 +47,8 @@ export interface State {
   ignoredPrs: Map<string, string>;
   /** pull requests on the human's turn they have seen, by PR key, with when */
   seenPrs: Map<string, string>;
+  /** answers in chat the human read (`Exchange.id`), with when */
+  readExchanges: Map<string, string>;
   /** GitHub notifications the human marked read, by thread key, with when */
   readThreads: Map<string, string>;
   /** the latest pull request and issue news, oldest first */
@@ -89,7 +91,7 @@ export function cardFiles(c: Card): string[] {
 
 /** Rebuild current state from the event log. `map` makes other machines' paths local. */
 export function fold(events: PwEvent[], map?: PathMap): State {
-  const s: State = { projects: new Map(), langs: new Map(), cards: new Map(), runs: new Map(), claims: [], hidden: new Map(), prLinks: new Map(), unlinked: new Set(), aside: new Map(), ignoredPrs: new Map(), seenPrs: new Map(), readThreads: new Map(), news: [], deploys: new Map(), lastSeq: 0 };
+  const s: State = { projects: new Map(), langs: new Map(), cards: new Map(), runs: new Map(), claims: [], hidden: new Map(), prLinks: new Map(), unlinked: new Set(), aside: new Map(), ignoredPrs: new Map(), seenPrs: new Map(), readExchanges: new Map(), readThreads: new Map(), news: [], deploys: new Map(), lastSeq: 0 };
   for (const ev of events) {
     s.lastSeq = Math.max(s.lastSeq, ev.seq);
     switch (ev.type) {
@@ -234,6 +236,9 @@ export function fold(events: PwEvent[], map?: PathMap): State {
         break;
       case "pr.seen":
         s.seenPrs.set(ev.pr, ev.ts);
+        break;
+      case "exchange.read":
+        s.readExchanges.set(ev.exchange, ev.ts);
         break;
       case "inbox.read":
         s.readThreads.set(ev.thread, ev.ts);

@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- **Replies**: what you wrote to a session and what it answered, in one list of all sessions. Answers you have not read are on top, then what is still being answered, then the last three days. Open one for the whole answer, the latest report when more came after it, and the way to its session. An answer counts as read once you opened it here, saw it in the Claude app or wrote to that session again; Mark all read clears the list. Nothing here notifies or turns red. Sessions of your other machines and interactive Codex sessions are in it too. It is the sixth list (⌥6, Alt+6 on Windows), so Past cards is now ⌥7.
 - Sounds play on the card (mp3, m4a, aac, wav, ogg, opus, flac): each has its caption, a play button and a bar to go to any moment, in the app and on the phone. They were a button with the file's name that opened the system's music player. One is heard at a time, and one that another took over from starts over when it is played again, so two can be compared.
 - An agent that ends its turn with a question or pictures only in chat is asked to put them on a card, once, when you have not written to it for five minutes. The `Stop` hook you already have does it (see [docs/agents.md](docs/agents.md#waking-a-claude-code-session)); Claude Code sessions of registered projects only.
 - The short message after an answer ("Sent to …") can be closed with its ×, or swept aside with a finger or the mouse. It lay over the list for five seconds, on a phone over its top, and in the app it also reached over the box an answer is written in.

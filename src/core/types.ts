@@ -376,6 +376,8 @@ export type EventBody =
   | { type: "pr.unignore"; pr: string }
   /** the human saw a pull request on their turn: it stops counting in the badge until there is news on it */
   | { type: "pr.seen"; pr: string }
+  /** the human read what a session answered them (`Exchange.id`), here or in the session's own app */
+  | { type: "exchange.read"; exchange: string }
   /** left in a single-machine log that moved to a shared folder, so older copies stop writing to it */
   | { type: "store.moved"; to: string };
 
@@ -401,10 +403,39 @@ export interface Snapshot {
   /** what happened on pull requests and issues in the last day, newest first */
   news?: NewsItem[];
   github?: GithubInfo;
+  /** what the human said to sessions and what came back, the last said first; absent where no app reads the logs */
+  exchanges?: Exchange[];
   /** agents blocked in `parawatch wait` right now */
   listeners?: Listener[];
   /** this machine and the others, when the log is shared */
   devices?: { me: string; others: string[] };
+}
+
+/** Something the human said in a session, with the session's answer: read from its log. */
+export interface Exchange {
+  /** `<session>@<at>` */
+  id: string;
+  session: string;
+  runtime: string;
+  /** when they said it, or the first of several things said before an answer came */
+  at: string;
+  said: string;
+  /** the message the turn ended with, as Markdown; absent until it ends */
+  answer?: string;
+  answeredAt?: string;
+  /** what the session wrote after its answer, before the human wrote there again: how many reports, and the last */
+  later?: { n: number; at: string; text: string };
+  /** the human stopped the turn before an answer came */
+  stopped?: boolean;
+  /** the human read the answer */
+  read?: boolean;
+  project?: string;
+  /** what the session is called */
+  from?: string;
+  /** its Remote Control link, which opens from any machine */
+  remote?: string;
+  /** the machine the session is on, when it is another one */
+  device?: string;
 }
 
 export interface GithubInfo {
