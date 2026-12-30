@@ -30,7 +30,7 @@ On an iPhone, add the page to the home screen (Share, Add to Home Screen) and pa
 
 The phone keeps no copy of the folder. It reads the files that make the picture and writes its own:
 
-- **Reads** every machine's `events/<device>.jsonl`, `runs/<device>.json`, `devices/<device>.json` and the `listeners/` files, through the relay, and follows the relay's change list while the app is open.
+- **Reads** every machine's `events/<device>.jsonl`, `runs/<device>.json`, `exchanges/<device>.json`, `devices/<device>.json` and the `listeners/` files, through the relay, and follows the relay's change list while the app is open.
 - **Writes** `events/<phone>.jsonl` (its answers, in the same format as a machine's log) and `devices/<phone>.json` (`platform: "web"`, no paths).
 
 The relay knows files only by a keyed hash of their path, so the phone learns which file is which by computing the names of the paths it expects (`events/mac.jsonl` for a machine called `mac`) and by opening the small files once (a device file is a few hundred bytes). Pictures are opened only when a card shows them. The sealing is the same as the machines', with the browser's Web Crypto.

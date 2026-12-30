@@ -51,6 +51,7 @@ const backend: Backend = {
   issueAside: (key: string, aside: boolean) => call(api.issueAside(key, aside) as Promise<void>),
   ignorePr: (key: string, ignore: boolean) => call(api.ignorePr(key, ignore) as Promise<void>),
   prsSeen: (keys: string[]) => call(api.prsSeen(keys) as Promise<void>),
+  exchangesRead: (ids: string[]) => call(api.exchangesRead(ids) as Promise<void>),
   inboxDone: (key: string) => call(api.inboxDone(key) as Promise<void>),
   deployDecide: (key: string, decision: "approved" | "rejected") => call(api.deployDecide(key, decision) as Promise<void>),
   dismiss: (card: string) => call(api.dismiss(card) as Promise<void>),

@@ -117,3 +117,25 @@ function spans(text: string): [number, number, boolean][] {
   if (at < text.length) out.push([at, text.length, false]);
   return out;
 }
+
+/**
+ * Markdown from a session's chat, where links may lead to places only its own app knows (a file by
+ * its path in the project, another session, a terminal tab): those become plain words. Web pages
+ * and files by their whole path stay links, without the line number the app takes after a path.
+ */
+export function plainLinks(md: string): string {
+  return md.replace(/(!?)\[((?:[^\[\]]|\[[^\]]*\])*)\]\((<[^>]*>|[^\s()]*(?:\([^\s()]*\)[^\s()]*)*)(?:\s+"[^"]*")?\)/g, (all, _pic: string, words: string, to: string) => {
+    const url = to.replace(/^<|>$/g, "");
+    if (/^https?:\/\//i.test(url)) return all;
+    if (/^(\/|[A-Za-z]:[\\/])/.test(url)) return `[${words}](<${unescaped(url).replace(/:\d+(?:-\d+)?$/, "")}>)`;
+    return words;
+  });
+}
+
+function unescaped(url: string): string {
+  try {
+    return decodeURIComponent(url);
+  } catch {
+    return url;
+  }
+}

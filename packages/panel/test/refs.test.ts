@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { linkRefs, refPieces, type RefContext } from "../src/refs";
+import { linkRefs, refPieces, type RefContext, plainLinks } from "../src/refs";
 
 const ctx: RefContext = {
   repo: "github.com/acme/game",
@@ -40,5 +40,14 @@ describe("issue and pull request references", () => {
       "```",
       "after [#17](https://github.com/acme/game/issues/17)",
     ]);
+  });
+});
+
+describe("plainLinks", () => {
+  it("keeps web pages, and turns what only the session's app can open into words", () => {
+    expect(plainLinks("See [the page](https://a.example/x_(1)) and [export.ts:41](src/export.ts:41), [a tab](#terminal/3).")).toBe("See [the page](https://a.example/x_(1)) and export.ts:41, a tab.");
+  });
+  it("keeps a file by its whole path, as the system opens it", () => {
+    expect(plainLinks("[shot](/Users/me/a%20b/shot.png) [line](</tmp/x.ts:12>) [win](C:/a/b.md:3-9)")).toBe("[shot](</Users/me/a b/shot.png>) [line](</tmp/x.ts>) [win](<C:/a/b.md>)");
   });
 });

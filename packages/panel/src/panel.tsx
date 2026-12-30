@@ -7,9 +7,10 @@
  */
 import { h, render } from "preact";
 import { fly, morph, ring, settle, spots } from "./motion";
+import { isUnread } from "../../../src/core/exchanges.js";
 import { isLeft } from "../../../src/core/needs.js";
 import { drawShot, type Shot } from "./shot";
-import { allNeeds, answeredCards, doneItems, inProject, needItem, pastItems, runningItems, todoItems, waitingItems, type Item, type Listed, type View, VIEW_WORD, VIEWS } from "./model";
+import { allNeeds, answeredCards, doneItems, inProject, needItem, pastItems, replyItems, runningItems, todoItems, waitingItems, type Item, type Listed, type View, VIEW_WORD, VIEWS } from "./model";
 import type { GalleryContext } from "./gallery";
 import { runLabelText, type RunTitles } from "./runTitle";
 import type { Backend, Card, PastCards, Reply, Run, Snapshot } from "./types";
@@ -132,6 +133,8 @@ export class Panel {
   private kept?: Card;
   reloading = false;
   runTitles: RunTitles = "both";
+  /** the answer that was read just now and is still open: it keeps its place in the list */
+  private reading?: string;
   /** counts up when the host's own controls have to be drawn again */
   headVersion = 0;
   gallery: GalleryContext;
@@ -139,6 +142,7 @@ export class Panel {
   private lastList: string[] = [];
   private linger?: ReturnType<typeof setTimeout>;
   private seenTimer?: ReturnType<typeof setTimeout>;
+  private readTimer?: ReturnType<typeof setTimeout>;
   /** a mouse button or finger is down: a redraw waits so the click lands on what was under it */
   private pressing = false;
   private stale = false;
@@ -255,6 +259,8 @@ export class Panel {
             ? runningItems(s, this.nameOf)
             : view === "waiting"
               ? waitingItems(s)
+              : view === "replies"
+                ? replyItems(s, this.nameOf, this.sel === this.reading ? this.sel : undefined)
               : view === "past"
                 ? pastItems(this.answered(), this.past?.cards ?? [], s, !!this.pastText.trim())
                 : doneItems(s);
@@ -263,7 +269,8 @@ export class Panel {
 
   /** What each list has of the project picked, under the list's name. What a list folds away comes last. */
   private projectItems(): Item[] {
-    const all = VIEWS.flatMap((v) => this.items(v).filter((i) => inProject(i.project, this.project!)).map((i) => (i.tucked ? i : { ...i, group: VIEW_WORD[v], was: i.group })));
+    // of what was said, only what is going on: the days before are looked up in their own list
+    const all = VIEWS.flatMap((v) => this.items(v).filter((i) => inProject(i.project, this.project!) && (v !== "replies" || !i.dated)).map((i) => (i.tucked ? i : { ...i, group: VIEW_WORD[v], was: i.group })));
     // a session that asks something needs the human and runs: it is listed once, where it comes first
     const once = all.filter((i, n) => all.findIndex((x) => x.key === i.key) === n);
     return [...once.filter((i) => !i.tucked), ...once.filter((i) => i.tucked)];
@@ -871,11 +878,44 @@ export class Panel {
 
   // ---------------------------------------------------------------- seen
 
+  /** An answer counts as read once it has been open for a moment in the window they are using. */
+  private watchRead(): void {
+    if (this.readTimer) clearTimeout(this.readTimer);
+    this.readTimer = undefined;
+    if (!this.backend.exchangesRead) return;
+    const open = () => (document.visibilityState === "visible" && document.hasFocus() && this.sel ? this.snapshot?.exchanges?.find((x) => `said:${x.id}` === this.sel && isUnread(x)) : undefined);
+    if (!open()) return;
+    this.readTimer = setTimeout(() => {
+      const x = open();
+      if (!x) return;
+      this.reading = this.sel;
+      this.markRead([x.id]);
+    }, SEEN_AFTER_MS);
+  }
+
+  /** Every answer there is, read or not looked at: the list starts over. */
+  readAll(): void {
+    this.reading = undefined;
+    this.markRead((this.snapshot?.exchanges ?? []).filter(isUnread).map((x) => x.id));
+  }
+
+  private markRead(ids: string[]): void {
+    const now = new Set(ids);
+    // here at once; the next snapshot says the same
+    if (this.snapshot?.exchanges) this.snapshot = { ...this.snapshot, exchanges: this.snapshot.exchanges.map((x) => (now.has(x.id) ? { ...x, read: true } : x)) };
+    this.draw();
+    void this.backend.exchangesRead!(ids).then(
+      () => this.host.refresh(),
+      (err) => this.host.notice(`Could not mark it read: ${said(err)}`),
+    );
+  }
+
   /**
    * A pull request on the human's turn that they have not seen is marked, and counts in the badge,
    * until it has been on screen for a moment in the window they are using.
    */
   private watchSeen(): void {
+    this.watchRead();
     if (this.seenTimer) clearTimeout(this.seenTimer);
     this.seenTimer = undefined;
     if (!this.backend.prsSeen) return;

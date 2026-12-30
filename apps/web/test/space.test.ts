@@ -89,6 +89,29 @@ describe("a phone on the relay", () => {
     return { c, dir, mac };
   }
 
+  it("shows what was said on the machines, and marks an answer read for them", async () => {
+    const { c, dir, mac } = await folder();
+    const at = new Date(Date.now() - 60_000).toISOString();
+    const x = { id: `s9@${at}`, session: "s9", runtime: "claude-code", at, said: "Is it up?", answer: "Yes. ".repeat(1200), answeredAt: at, remote: "https://claude.ai/code/y", from: "Preview" };
+    fs.mkdirSync(path.join(dir, "exchanges"), { recursive: true });
+    fs.writeFileSync(path.join(dir, "exchanges/mac.json"), JSON.stringify({ v: 1, device: "mac", at, exchanges: [x] }));
+    await mac.once();
+    const phone = new Space({ config: readJoinCode(joinCode(c)), device: "phone", version: "test", store: memoryStore() });
+    await phone.start();
+    expect(phone.snapshot().exchanges).toMatchObject([{ id: x.id, device: "mac", said: "Is it up?" }]);
+    const opened: string[] = [];
+    const backend = phoneBackend(phone, (u) => opened.push(u), () => {});
+    // its session is in no list of runs any more, and still opens
+    await backend.goto("s9");
+    expect(opened).toEqual(["https://claude.ai/code/y"]);
+    await backend.exchangesRead!([x.id]);
+    await backend.exchangesRead!([x.id]);
+    expect(phone.snapshot().exchanges?.[0]?.read).toBe(true);
+    await mac.once();
+    const events = parseEventLines(fs.readFileSync(path.join(dir, "events/phone.jsonl"), "utf8"));
+    expect(events.filter((e) => e.type === "exchange.read")).toHaveLength(1);
+  });
+
   it("shows the cards, runs and waits of the machines, and its answers reach them", async () => {
     const { c, dir, mac } = await folder();
     const store = memoryStore();

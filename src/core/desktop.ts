@@ -40,6 +40,8 @@ export interface DesktopSession {
   cwd?: string;
   archived: boolean;
   lastActivityAt: number;
+  /** when the human last had it open in the app */
+  lastFocusedAt: number;
   /** its Remote Control session (`session_…`), when it has one: openable from any machine */
   remote?: string;
 }
@@ -103,6 +105,7 @@ function readSessionFile(file: string): (DesktopSession & { ids: string[] }) | u
     cwd: typeof d.cwd === "string" ? d.cwd : undefined,
     archived: d.isArchived === true,
     lastActivityAt: typeof d.lastActivityAt === "number" ? d.lastActivityAt : 0,
+    lastFocusedAt: typeof d.lastFocusedAt === "number" ? d.lastFocusedAt : 0,
     remote: Array.isArray(d.bridgeSessionIds) ? d.bridgeSessionIds.find((x): x is string => typeof x === "string" && REMOTE_ID.test(x)) : undefined,
   };
 }
@@ -137,6 +140,13 @@ export function archivedSessions(dir: string | string[] = desktopSessionsDirs())
     if (archived.has(session)) return true;
     return ids.some((id) => id.startsWith(session));
   };
+}
+
+/** When the human last had each CLI session open in the Claude desktop app, by its full id. */
+export function lastFocused(dir: string | string[] = desktopSessionsDirs()): Map<string, number> {
+  const out = new Map<string, number>();
+  for (const s of desktopSessions(dir)) for (const id of s.ids) out.set(id, Math.max(out.get(id) ?? 0, s.lastFocusedAt));
+  return out;
 }
 
 /** A link that opens the session in the Claude desktop app. */

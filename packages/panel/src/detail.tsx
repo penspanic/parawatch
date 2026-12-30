@@ -1,6 +1,7 @@
 /** The reading side: one card, pull request, session or notice in full, with what to do about it. */
 import type { ComponentChildren, JSX } from "preact";
 import { useLayoutEffect, useRef, useState } from "preact/hooks";
+import { canOpenExchange } from "../../../src/core/exchanges.js";
 import { cardStart, isLeft, isReview, projectOf } from "../../../src/core/needs.js";
 import { settingsFull, settingsLine } from "../../../src/core/model.js";
 import { inboxReason, newsWords } from "../../../src/core/words.js";
@@ -9,14 +10,14 @@ import { ChatPane } from "./chat";
 import { basename, isMedia, isSound, stripFrontmatter, URL_RE } from "./files";
 import { buildMedia, lightChoice, openView } from "./gallery";
 import { splitInlineList } from "./inlineList";
-import { doing, newsOf, NONE, noteOf, prWait, same, under, waitingFor } from "./model";
+import { doing, newsOf, NONE, noAnswer, noteOf, prWait, same, under, waitingFor } from "./model";
 import { level, tilt } from "./motion";
 import { type Draft, type Panel, said } from "./panel";
-import { linkRefs } from "./refs";
+import { linkRefs, plainLinks } from "./refs";
 import { Sounds } from "./sounds";
 import { Timeline } from "./timeline";
 import { clean } from "./tree";
-import type { Card, CardRound, Comment, DeployView, InboxThread, IssueView, NewsItem, PrView, Reply, Run } from "./types";
+import type { Card, CardRound, Comment, DeployView, Exchange, InboxThread, IssueView, NewsItem, PrView, Reply, Run } from "./types";
 
 /** How much of an approval shows before its details, and how many preview lines show folded. */
 const ACTION_CHARS = 160;
@@ -48,6 +49,9 @@ export function Detail({ p, k }: { p: Panel; k: string }): JSX.Element {
   } else if (kind === "issue") {
     const i = s.issues?.find((x) => x.key === id);
     body = i ? <IssueDetail p={p} i={i} /> : null;
+  } else if (kind === "said") {
+    const x = s.exchanges?.find((y) => y.id === id);
+    body = x ? <ExchangeDetail p={p} x={x} /> : null;
   } else if (kind === "news") body = <NewsDetail p={p} k={id} />;
   return (
     <section key={k} class={`pw-detail ${p.dir > 0 ? "from-below" : "from-above"}${p.busy.has(k) ? " is-busy" : ""}`} data-morph={p.layout === "board" || p.size === "narrow" ? k : undefined} aria-label="Details">
@@ -1070,6 +1074,68 @@ function DeployDetail({ p, d }: { p: Panel; d: DeployView }): JSX.Element {
                 Reject
               </button>
             </>
+          )}
+        </div>
+      </Foot>
+    </>
+  );
+}
+
+// ------------------------------------------------------------------ what was said in chat
+
+/** How much of what the human said stands as the title; more than that is folded under it. */
+const SAID_CHARS = 180;
+
+/** What the human said in a session, its answer, and the last report when more came after it. */
+function ExchangeDetail({ p, x }: { p: Panel; x: Exchange }): JSX.Element {
+  const s = p.snapshot!;
+  const r = s.runs.find((y) => y.id === x.session);
+  const words = clean(x.said);
+  const long = words.length > SAID_CHARS;
+  const fold = `said:${x.id}`;
+  const open = !!p.folds.get(fold);
+  const name = r ? p.nameOf(r) : (x.from ?? x.session.slice(0, 8));
+  return (
+    <>
+      <Head
+        crumb={
+          <>
+            <b>{x.project ?? NONE}</b>
+            {canOpenExchange(x) ? <Owner p={p} id={x.session} name={name} /> : <span>{name}</span>}
+            {x.device ? <span>{`on ${x.device}`}</span> : null}
+            <Age at={x.at} title={`Said ${new Date(x.at).toLocaleString()}`} />
+          </>
+        }
+        title={long ? `${words.slice(0, SAID_CHARS).trimEnd()}…` : words}
+      >
+        {long ? (
+          <button class="pw-said-more" aria-expanded={open} onClick={() => p.toggleFold(fold, !open)}>
+            <Icon p={p} name="chevron-right" />
+            All you said
+          </button>
+        ) : null}
+        {long && open ? <p class="pw-said">{x.said}</p> : null}
+      </Head>
+      <Body>
+        {x.answer ? <Md p={p} text={plainLinks(x.answer)} cls="pw-md" /> : <p class="pw-doing">{noAnswer(x, s)}</p>}
+        {x.later ? (
+          <div class="pw-later">
+            <h2>
+              {x.later.n === 1 ? "One report since" : `The last of ${x.later.n} reports since`}
+              <Age at={x.later.at} />
+            </h2>
+            <Md p={p} text={plainLinks(x.later.text)} cls="pw-md" />
+          </div>
+        ) : null}
+      </Body>
+      <Foot>
+        <div class="pw-line">
+          {canOpenExchange(x) ? (
+            <button class="pw-btn is-primary" onClick={() => p.goto(x.session)}>
+              Open session
+            </button>
+          ) : (
+            <span class="pw-mid">{`Runs on ${x.device}, with no Remote Control link to open it from here`}</span>
           )}
         </div>
       </Foot>

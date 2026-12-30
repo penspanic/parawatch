@@ -5,7 +5,7 @@ import { Panel } from "../src/panel";
 import { setIcon } from "../src/icons";
 import { makeToast } from "../src/toast";
 import { pastCards } from "../../../src/core/past.js";
-import type { Backend, Card, ChatItem, ChatState, DeployView, InboxThread, IssueView, NewsItem, Reply, Snapshot } from "../src/types";
+import type { Backend, Card, ChatItem, ChatState, DeployView, Exchange, InboxThread, IssueView, NewsItem, Reply, Snapshot } from "../src/types";
 
 const markdown = new Marked({ gfm: true, breaks: true });
 const now = Date.now();
@@ -338,6 +338,18 @@ const fakeRuns: Snapshot["runs"] = [
   { id: "s-ticket", runtime: "claude-code", kind: "session", title: "Ticket 2207", project: "app", state: "idle", lastActivity: at(14), action: "Bash: Move the ticket to review", pendingTool: true, asks: { text: "approve a tool call: Bash: Move the ticket to review", via: "permission", blocked: true, at: at(13) }, activity: mins([14, 20]) },
 ];
 
+const talk = (session: string, project: string | undefined, min: number, said: string, answer?: string, over: Partial<Exchange> = {}): Exchange => ({
+  id: `${session}@${at(min)}`, session, runtime: "claude-code", at: at(min), said, project, answer, answeredAt: answer && at(min - 3), from: "Docs cleanup", ...over,
+});
+const fakeTalks: Exchange[] = [
+  talk("lead-game", "game", 2, "And make the glass break a little later"),
+  talk("s-docs", "tools", 22, "Why does the export take 40 seconds on a big vault?", "**It reads every file twice.** Once for the index and once for the export.\n\n- The index pass takes 18 seconds and could be skipped\n- The rest is the disk\n\nI can keep the index from the last run; then it takes about 20. See [export.ts:41](src/export.ts:41) and [the profile](https://example.com/profile)."),
+  talk("s-release", "app", 58, "Write the notes for 1.4, short, and leave the settings screen out because it is not in this one. " + "Start with what people notice first: the new export and the faster start. ".repeat(5), "The notes are written: five lines, the export first.", { from: "Release notes 1.4", later: { n: 3, at: at(12), text: "The notes are on the draft release now, and **both downloads** passed the check.\n\nNothing left to do here." } }),
+  talk("s-pc", "site", 130, "Is the preview up?", "Yes, at [preview.example.com](https://preview.example.com).", { from: "Site preview", device: "pc", read: true }),
+  talk("old", undefined, 200, "Stop, that is the wrong folder", undefined, { from: "A session in some notes folder", stopped: true }),
+  talk("lead-app", "app", 60 * 26, "ok", "Merged, and the build is running.", { from: "App Director", read: true }),
+];
+
 const media: Record<string, string> = {
   "/captures/ending-now.png": swatch("Now", 30),
   "/captures/shot-eyes.png": swatch("Eyes", 100, 360, 640),
@@ -384,6 +396,7 @@ async function load(): Promise<Snapshot> {
     projects: real?.projects ?? [],
     cards: useReal ? real!.cards : cards.filter((c) => c.status !== "closed" || c.dismissed),
     runs: useReal ? real!.runs : fakeRuns,
+    exchanges: useReal ? real!.exchanges : fakeTalks,
     repos: useReal ? real!.repos : ["github.com/example/tools"],
     prs: useReal
       ? real!.prs
@@ -664,6 +677,10 @@ const backend: Backend = {
   prsSeen: async (keys) => {
     log(`seen ${keys.join(" ")}`);
     seenPr = true;
+  },
+  exchangesRead: async (ids) => {
+    log(`answers read ${ids.join(" ")}`);
+    for (const x of fakeTalks) if (ids.includes(x.id)) x.read = true;
   },
   ignorePr: async (key, ignore) => {
     log(`${ignore ? "ignore" : "unignore"} ${key}`);

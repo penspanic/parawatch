@@ -1057,6 +1057,55 @@
   color: inherit;
   text-decoration: underline;
 }
+/* what the human said in chat, and what came after the answer */
+.pw-panel .pw-readall {
+  margin-left: auto;
+  padding: 4px 8px;
+  border-radius: 7px;
+  font-size: 13px;
+  color: var(--mid);
+}
+.pw-panel .pw-readall:hover {
+  background: var(--pw-hover);
+  color: var(--ink);
+}
+.pw-panel .pw-said-more {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  margin-top: 8px;
+  font-size: 13px;
+  color: var(--mid);
+}
+.pw-said-more .pw-icon svg {
+  width: 12px;
+  height: 12px;
+  transition: transform 260ms var(--soft);
+}
+.pw-said-more[aria-expanded="true"] .pw-icon svg {
+  transform: rotate(90deg);
+}
+.pw-said {
+  max-height: 40vh;
+  margin: 8px 0 0;
+  overflow-y: auto;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  color: var(--mid);
+}
+.pw-later {
+  padding-top: 18px;
+  border-top: 1px solid var(--line);
+}
+.pw-later > h2 {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  margin: 0 0 10px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--mid);
+}
 .pw-crumb .pw-round-n {
   font-weight: 600;
   color: var(--ink);
@@ -2206,7 +2255,7 @@
 .pw-tabs {
   flex: none;
   display: grid;
-  grid-template-columns: repeat(5, minmax(0, 1fr));
+  grid-template-columns: repeat(6, minmax(0, 1fr));
   padding: 4px 4px calc(4px + env(safe-area-inset-bottom));
   border-top: 1px solid var(--line);
   background: var(--side);

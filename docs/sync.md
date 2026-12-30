@@ -19,10 +19,11 @@ parawatch sync            # this machine, the others, how the sync tool is doing
 - **A path that is absolute on either system is kept as written**, so an agent on the PC can ask you to open `/Users/Shared/Try/Game.app` on the Mac. Git Bash on Windows rewrites arguments that start with `/` before parawatch sees them; run such commands there with `MSYS_NO_PATHCONV=1`.
 - **Waits are seen everywhere.** A card on your laptop says whether an agent on the PC is waiting for it.
 - **Runs are seen everywhere.** Each machine writes a summary of the sessions its agent logs show (state, title, project, last activity, what each does) to `runs/<device>.json` about every half minute while `status`, a `wait` or the app runs. The other machines show those runs marked with the machine. The logs stay where they are. A machine whose summary is older than 15 minutes drops out of the list.
+- **Replies are seen everywhere.** While the app runs, a machine writes what you said to its sessions and what they answered to `exchanges/<device>.json`: every answer you have not read and the latest 60 others, long ones cut. One read on any machine is read on all.
 - **Every machine reads GitHub for itself.** The same news is delivered once.
 - **Cards reach you as far as the sync tool does.** With Syncthing, leave global discovery and relays on (its defaults) to stay in step from another network; with them off, machines only meet on the same network or a VPN. `parawatch sync` shows each connection's address, a relay included.
 
-The shared folder holds `events/`, `devices/` (each machine's paths, version and last sign of life), `runs/`, `listeners/` and `attachments/`. Cursors, the lock, the GitHub reading and settings stay on each machine.
+The shared folder holds `events/`, `devices/` (each machine's paths, version and last sign of life), `runs/`, `exchanges/`, `listeners/` and `attachments/`. Cursors, the lock, the GitHub reading and settings stay on each machine.
 
 **Sync adapters** are how parawatch asks the sync tool how it is doing, for `parawatch sync`, `doctor` and the app's settings. Pick one with `--adapter` (or `"sync": { "adapter": … }` in `config.json`):
 

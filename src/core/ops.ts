@@ -595,6 +595,13 @@ export function markPrsSeen(keys: string[]): void {
   if (fresh.length) withLock(() => appendLocked(() => fresh.map((k) => ({ type: "pr.seen" as const, pr: k }))));
 }
 
+/** The human read these answers of sessions; the ones already read are left alone. */
+export function markExchangesRead(ids: string[]): void {
+  const state = readState();
+  const fresh = [...new Set(ids)].filter((id) => !state.readExchanges.has(id));
+  if (fresh.length) withLock(() => appendLocked(() => fresh.map((id) => ({ type: "exchange.read" as const, exchange: id }))));
+}
+
 /** Something another tool saw on a PR (a merge bot, a ticket system), recorded like GitHub's own. */
 export function prEvent(pr: PrRef, change: string, opts: { by?: string; text?: string; title?: string } = {}): void {
   if (!PR_CHANGES.includes(change as PrChange)) throw new UserError(`change must be one of ${PR_CHANGES.join(", ")}`);
