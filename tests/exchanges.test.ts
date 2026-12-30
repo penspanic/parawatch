@@ -3,8 +3,11 @@ import path from "node:path";
 import { beforeEach, describe, expect, it } from "vitest";
 import { Conversation, ExchangeLog, feedClaude, feedCodex, markedLines, ownWords, type Talk } from "../src/adapters/exchanges.js";
 import { isUnread, joinExchanges, sessionsOf, toShare } from "../src/core/exchanges.js";
-import { addProject, claimSession, markExchangesRead, readState } from "../src/core/ops.js";
+import { addProject, claimSession, markExchangesRead, readInbox, readState, replyToExchange, inboxScope } from "../src/core/ops.js";
 import { ownExchanges, seenInApp } from "../src/core/ownExchanges.js";
+import { hookContext } from "../src/core/integrate.js";
+import { inboxLines } from "../src/core/format.js";
+import { wakeMessage } from "../src/core/codexWake.js";
 import { snapshot } from "../src/core/snapshot.js";
 import { readEvents } from "../src/core/store.js";
 import { setupSync } from "../src/core/sync.js";
@@ -208,8 +211,78 @@ describe("in the snapshot", () => {
   it("drops what is older than three days and stands in for sessions no run shows", () => {
     const old = { ...talk("old"), at: ago(60 * 80), answeredAt: ago(60 * 79) };
     const pc = { ...talk("s-pc"), remote: "https://claude.ai/code/session_1", from: "Preview" };
-    const got = joinExchanges([old], [{ v: 1, device: "pc", at: ago(1), exchanges: [pc] }], new Map([[pc.id, ago(1)]]), NOW);
+    const got = joinExchanges([old], [{ v: 1, device: "pc", at: ago(1), exchanges: [pc] }], new Map([[pc.id, ago(1)]]), new Map(), NOW);
     expect(got.map((x) => [x.session, x.read])).toEqual([["s-pc", true]]);
     expect(sessionsOf(got, [])).toMatchObject([{ id: "s-pc", device: "pc", title: "Preview", remote: "https://claude.ai/code/session_1" }]);
+  });
+});
+
+describe("going on from an answer in parawatch", () => {
+  const x: Exchange = { ...talk("session-one"), project: "app", from: "Login", later: { n: 3, at: ago(2), text: "The build passed" } };
+  const inbox = (session: string) => {
+    const { consumer, filter } = inboxScope({}, session);
+    return readInbox(consumer, filter, true, true);
+  };
+
+  it("reaches that session alone, once, with what it is about", () => {
+    claimSession({ session: "session-two", project: "app", title: "Lead", role: "lead" });
+    replyToExchange(x, " And on the phone? ");
+    expect(inbox("session-two")).toEqual([]);
+    const got = inbox("session-one");
+    expect(got.map((i) => i.kind)).toEqual(["reply"]);
+    const text = inboxLines(got, readState()).join("\n");
+    expect(text).toContain("[app] The human wrote to you in Parawatch:\nAnd on the phone?");
+    expect(text).toMatch(/They had said \(\d{4}-\d\d-\d\d \d\d:\d\d\):\n> Why\?/);
+    expect(text).toMatch(/You answered \(.*\):\n> Because\./);
+    expect(text).toMatch(/Your last of 3 report\(s\) since \(.*\):\n> The build passed/);
+    expect(inbox("session-one")).toEqual([]);
+    expect([...readState().replies.values()][0]!.given).toBeDefined();
+    expect(readState().readExchanges.has(x.id)).toBe(true);
+  });
+
+  it("comes with the next message to a session that was closed, also one that said it is done", () => {
+    claimSession({ session: "session-one", project: "app", done: "Merged" });
+    replyToExchange(x, "One more thing");
+    const text = hookContext({ session_id: "session-one" })!;
+    expect(text).toMatch(/^Parawatch: 1 message\(s\) from the human for app/);
+    expect(text).toContain("One more thing");
+    expect(text).not.toContain("parawatch close");
+    expect(hookContext({ session_id: "session-one" })).toBeUndefined();
+  });
+
+  it("refuses an empty one, and cuts a long answer", () => {
+    expect(() => replyToExchange(x, "  ")).toThrow(/write something/);
+    replyToExchange({ ...x, answer: "y".repeat(9000) }, "ok");
+    expect([...readState().replies.values()][0]!.about.answer!.length).toBe(3000);
+  });
+
+  it("is an exchange of its own: on its way, being answered, answered", async () => {
+    const log = new ExchangeLog(3 * 86_400_000);
+    write("session-one", [human(10, "Why?"), end(9, "Because.")]);
+    const views = async () => {
+      await log.read(Date.now(), readState().replies.values());
+      return snapshot({ talks: log.talks() }).exchanges!.map((y) => [y.said, y.answer, y.waiting ?? false]);
+    };
+    await views();
+    const id = replyToExchange(x, "And on the phone?");
+    expect(await views()).toEqual([["And on the phone?", undefined, true], ["Why?", "Because.", false]]);
+    inbox("session-one");
+    expect(await views()).toEqual([["And on the phone?", undefined, false], ["Why?", "Because.", false]]);
+    write("session-one", [{ ...end(0, "There too."), timestamp: new Date(Date.now() + 5).toISOString() }]);
+    await new Promise((r) => setTimeout(r, 10));
+    expect(await views()).toEqual([["And on the phone?", "There too.", false], ["Why?", "Because.", false]]);
+    expect(log.talks()[0]).toMatchObject({ id, to: x.id });
+    // read again from the start, as after the app was opened anew
+    const again = new ExchangeLog(3 * 86_400_000);
+    await again.read(Date.now(), readState().replies.values());
+    expect(brief(again.talks())).toEqual([["And on the phone?", "There too.", 0], ["Why?", "Because.", 0]]);
+  });
+
+  it("is not taken for the human's words where the app queued it to a Codex thread", () => {
+    replyToExchange(x, "And on the phone?");
+    const message = wakeMessage(inbox("session-one"), readState(), "app");
+    const c = new Conversation("x", "codex");
+    feedCodex(c, { timestamp: ago(1), type: "response_item", payload: { type: "message", role: "user", content: [{ text: message }] } });
+    expect(c.talks).toEqual([]);
   });
 });

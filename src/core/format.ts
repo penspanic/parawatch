@@ -1,11 +1,11 @@
 import { attachLines } from "./media.js";
 import { settingsLine } from "./model.js";
 import type { InboxItem } from "./ops.js";
-import { langOf, words, type Lang } from "./lang.js";
+import { langOf, words, type Lang, type Words } from "./lang.js";
 import { cardStart } from "./needs.js";
 import type { State } from "./state.js";
 import type { SyncStatus } from "./sync.js";
-import type { Card, DeployView, InboxThread, IssueView, NewsItem, PrView, Run } from "./types.js";
+import type { Card, DeployView, ExchangeReply, InboxThread, IssueView, NewsItem, PrView, Run } from "./types.js";
 import { inboxReason, newsWords } from "./words.js";
 
 export function ago(iso: string | undefined, now = Date.now()): string {
@@ -202,6 +202,7 @@ export function inboxLine(i: InboxItem, lang: Lang = "en"): string {
     const p = i.pr;
     return `[${p.project ?? "?"}] PR ${p.ref.repo}#${p.ref.number}${p.title ? ` "${p.title}"` : ""} ${w.handedPr} (${p.ref.url})`;
   }
+  if (i.kind === "reply" && i.reply) return replyText(i.reply, w);
   if (i.kind === "pr" && i.pr) {
     const p = i.pr;
     return `[${p.project ?? "?"}] PR ${p.ref.repo}#${p.ref.number}${p.title ? ` "${p.title}"` : ""}: ${p.change ? prChangeText(p.change, i.by, lang) : w.news}${p.text ? `; ${p.text}` : ""} (${p.ref.url})`;
@@ -227,9 +228,32 @@ export function inboxLine(i: InboxItem, lang: Lang = "en"): string {
   return `${head} ${answer().join("; ")}${more}`;
 }
 
+const quote = (s: string) => s.split("\n").map((l) => `> ${l}`.trimEnd()).join("\n");
+
+/** What the human wrote about something the session said, with what it is about. */
+function replyText(r: ExchangeReply, w: Words): string {
+  const at = (iso: string) => {
+    const d = new Date(iso);
+    const two = (n: number) => String(n).padStart(2, "0");
+    return `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())} ${two(d.getHours())}:${two(d.getMinutes())}`;
+  };
+  const a = r.about;
+  return [
+    `${r.project ? `[${r.project}] ` : ""}${w.wrote}`,
+    r.text,
+    ...(r.attach?.length ? [`${w.attached}: ${r.attach.join(", ")}`] : []),
+    "",
+    w.about,
+    `${w.theySaid(at(a.at))}\n${quote(a.said)}`,
+    ...(a.answer ? [`${w.youSaid(at(a.answeredAt ?? a.at))}\n${quote(a.answer)}`] : []),
+    ...(a.later ? [`${w.youReported(a.later.n, at(a.later.at))}\n${quote(a.later.text)}`] : []),
+    w.replyAct,
+  ].join("\n");
+}
+
 /** The project an item belongs to, for its language. */
 export function itemProject(i: InboxItem): string | undefined {
-  return i.pr?.project ?? i.card?.project;
+  return i.pr?.project ?? i.card?.project ?? i.reply?.project;
 }
 
 /** Lines for items, each in its project's language. */

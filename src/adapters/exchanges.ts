@@ -11,7 +11,8 @@ import path from "node:path";
 import { blocks, claudeProjectsDir, fromHuman, isInterrupt, scanWork } from "./claudeCode.js";
 import { codexSessionsDir, dayDirs, promptBlock } from "./codex.js";
 import { isObj, readHeadLines, str } from "./jsonl.js";
-import type { Exchange } from "../core/types.js";
+import { LANGS, words } from "../core/lang.js";
+import type { Exchange, ExchangeReply } from "../core/types.js";
 
 /** An exchange as its log has it, before anything is known about its session. */
 export interface Talk extends Exchange {
@@ -50,6 +51,9 @@ export class Conversation {
   touched: string[] = [];
   /** the message that ended the last turn: a long one is logged in several records */
   private lastEnd?: string;
+  /** words written in parawatch that were put in, or that the session got before what is read of its log */
+  private told = new Set<string>();
+  private begun = false;
 
   constructor(
     readonly session: string,
@@ -57,7 +61,21 @@ export class Conversation {
     public cwd?: string,
   ) {}
 
-  say(text: string, at: string): void {
+  /**
+   * Put in what the human wrote to the session from parawatch and it got by `at`: the log has it
+   * only as what a tool or a hook printed.
+   */
+  hear(replies: ExchangeReply[], at: string, whole = true): void {
+    const first = !this.begun;
+    this.begun = true;
+    for (const r of replies) {
+      if (!r.given || r.given > at || this.told.has(r.id)) continue;
+      this.told.add(r.id);
+      if (!first || whole) this.say(r.text || "(a picture)", r.at, { id: r.id, to: r.about.id });
+    }
+  }
+
+  say(text: string, at: string, from?: { id: string; to: string }): void {
     const cur = this.talks.at(-1);
     // said while the turn ran, or again after stopping it: one answer covers it all
     if (cur && cur.answer === undefined) {
@@ -66,7 +84,7 @@ export class Conversation {
       return;
     }
     if (cur) cur.followed = true;
-    this.talks.push({ id: `${this.session}@${at}`, session: this.session, runtime: this.runtime, at, said: clip(text, SAID_CHARS), cwd: this.cwd });
+    this.talks.push({ id: from?.id ?? `${this.session}@${at}`, to: from?.to, session: this.session, runtime: this.runtime, at, said: clip(text, SAID_CHARS), cwd: this.cwd });
   }
 
   end(text: string, at: string, message?: string): void {
@@ -126,6 +144,8 @@ export function feedClaude(c: Conversation, rec: unknown): void {
   if (words) c.say(words, at);
 }
 
+const PASSED_ON = LANGS.map((l) => words(l).codexWake);
+
 /** Put one record of a Codex log into its conversation. */
 export function feedCodex(c: Conversation, rec: unknown): void {
   if (!isObj(rec) || !isObj(rec.payload)) return;
@@ -134,7 +154,8 @@ export function feedCodex(c: Conversation, rec: unknown): void {
   if (!at) return;
   if (rec.type === "response_item" && p.type === "message" && p.role === "user") {
     const words = promptBlock(p);
-    if (words) c.say(words, at);
+    // news the Parawatch app queued to the thread is not the human's own message
+    if (words && !PASSED_ON.some((x) => words.startsWith(x))) c.say(words, at);
   } else if (rec.type === "event_msg" && p.type === "task_complete") {
     const text = str(p.last_agent_message)?.trim();
     if (text) c.end(text, at, str(p.turn_id));
@@ -162,6 +183,12 @@ export function* markedLines(buf: Buffer, marks: Buffer[]): Generator<string> {
   }
 }
 
+function bySession(replies: Iterable<ExchangeReply>): Map<string, ExchangeReply[]> {
+  const out = new Map<string, ExchangeReply[]>();
+  for (const r of [...replies].sort((a, b) => (a.given ?? "").localeCompare(b.given ?? ""))) out.set(r.session, [...(out.get(r.session) ?? []), r]);
+  return out;
+}
+
 interface Followed {
   /** undefined for a log that has nothing the human said: a job an agent started */
   talk?: Conversation;
@@ -180,8 +207,8 @@ export class ExchangeLog {
   constructor(private keepMs: number) {}
 
   /** Read what the logs got since the last time. Another call while one runs waits for that one. */
-  read(now = Date.now()): Promise<void> {
-    this.reading ??= this.readAll(now).finally(() => (this.reading = undefined));
+  read(now = Date.now(), replies: Iterable<ExchangeReply> = []): Promise<void> {
+    this.reading ??= this.readAll(now, bySession(replies)).finally(() => (this.reading = undefined));
     return this.reading;
   }
 
@@ -199,13 +226,13 @@ export class ExchangeLog {
       });
   }
 
-  private async readAll(now: number): Promise<void> {
+  private async readAll(now: number, replies: Map<string, ExchangeReply[]>): Promise<void> {
     const since = now - this.keepMs;
     const live = new Set<string>();
     for (const [file, runtime] of logFiles(since, now)) {
       live.add(file);
       try {
-        await this.follow(file, runtime);
+        await this.follow(file, runtime, replies);
       } catch {
         // gone or held by another program; the next look tries again
       }
@@ -217,7 +244,7 @@ export class ExchangeLog {
     }
   }
 
-  private async follow(file: string, runtime: string): Promise<void> {
+  private async follow(file: string, runtime: string, replies: Map<string, ExchangeReply[]>): Promise<void> {
     const { size, birthtimeMs } = await fs.promises.stat(file);
     let f = this.files.get(file);
     // the first piece of a log read from its middle starts in the middle of a line
@@ -229,7 +256,18 @@ export class ExchangeLog {
       torn = f.offset > 0;
       this.files.set(file, f);
     }
-    if (!f.talk || size <= f.offset) return;
+    if (!f.talk) return;
+    const own = replies.get(f.talk.session) ?? [];
+    const whole = !torn;
+    if (size > f.offset) await this.readOn(file, f, size, torn, (rec) => {
+      const at = isObj(rec) ? str(rec.timestamp) : undefined;
+      if (at) f.talk!.hear(own, at, whole);
+    });
+    // what it got and has not answered yet
+    f.talk.hear(own, new Date().toISOString(), whole);
+  }
+
+  private async readOn(file: string, f: Followed, size: number, torn: boolean, before: (rec: unknown) => void): Promise<void> {
     const fd = await fs.promises.open(file, "r");
     try {
       let rest: Buffer = Buffer.alloc(0);
@@ -249,7 +287,9 @@ export class ExchangeLog {
         const end = part.lastIndexOf(10) + 1;
         for (const line of markedLines(part.subarray(0, end), f.marks)) {
           try {
-            f.feed(f.talk, JSON.parse(line));
+            const rec: unknown = JSON.parse(line);
+            before(rec);
+            f.feed(f.talk!, rec);
           } catch {
             // not a record
           }

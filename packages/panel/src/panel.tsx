@@ -13,7 +13,7 @@ import { drawShot, type Shot } from "./shot";
 import { allNeeds, answeredCards, doneItems, inProject, needItem, pastItems, replyItems, runningItems, todoItems, waitingItems, type Item, type Listed, type View, VIEW_WORD, VIEWS } from "./model";
 import type { GalleryContext } from "./gallery";
 import { runLabelText, type RunTitles } from "./runTitle";
-import type { Backend, Card, PastCards, Reply, Run, Snapshot } from "./types";
+import type { Backend, Card, Exchange, PastCards, Reply, Run, Snapshot } from "./types";
 import { App } from "./views";
 
 /** What the panel needs from its host (the desktop app, the phone, or the harness page). */
@@ -709,6 +709,33 @@ export class Panel {
     } finally {
       this.busy.delete(key);
       this.pressed = undefined;
+      this.draw();
+      this.host.refresh();
+    }
+  }
+
+  /** Send what is written under an exchange to its session, and show the exchange it begins. */
+  async writeOn(x: Exchange): Promise<void> {
+    const key = `said:${x.id}`;
+    const d = this.drafts.get(key);
+    const text = d?.note.trim() || undefined;
+    if ((!text && !d?.attach.length) || this.busy.has(key) || !this.backend.exchangeReply) return;
+    this.busy.add(key);
+    this.draw();
+    try {
+      const id = await this.backend.exchangeReply(x.id, { text, attach: d!.attach.length ? [...d!.attach] : undefined });
+      this.drafts.delete(key);
+      const s = this.snapshot;
+      // here at once; the next snapshot says the same
+      if (s?.exchanges && !s.exchanges.some((y) => y.id === id)) {
+        const { answer: _a, answeredAt: _b, later: _l, stopped: _s, read: _r, ...rest } = x;
+        this.snapshot = { ...s, exchanges: [{ ...rest, id, at: new Date().toISOString(), said: text ?? "(a picture)", to: x.id, waiting: true }, ...s.exchanges.map((y) => (y.id === x.id ? { ...y, read: true } : y))] };
+      }
+      if (this.sel === key) this.sel = `said:${id}`;
+    } catch (err) {
+      this.host.notice(`Could not send it: ${said(err)}`);
+    } finally {
+      this.busy.delete(key);
       this.draw();
       this.host.refresh();
     }

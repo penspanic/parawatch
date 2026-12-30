@@ -1,7 +1,7 @@
 import { spawn } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
-import { endedSessions, furthest, inboxFrom, leadOf, readInbox, readState, sameSession, sessionConsumer, type InboxItem } from "./ops.js";
+import { endedSessions, furthest, gaveReplies, inboxFrom, leadOf, readInbox, readState, sameSession, sessionConsumer, type InboxItem } from "./ops.js";
 import { advance, homeDir, readCursor, readEvents, withLock, writeCursor } from "./store.js";
 import { inboxLines, itemProject } from "./format.js";
 import { langOf, words } from "./lang.js";
@@ -143,6 +143,7 @@ export function hookContext(input: { session_id?: string; cwd?: string }, projec
     if (items.length) writeCursor(consumer, advance(pos, items));
     return items;
   });
+  gaveReplies(items);
   return items.length ? newsText(items, "pending", readState(), name) : undefined;
 }
 
@@ -153,10 +154,11 @@ export function hookContext(input: { session_id?: string; cwd?: string }, projec
  */
 export function newsText(items: InboxItem[], when: "afterTurn" | "pending", state: Pick<State, "langs">, project?: string): string {
   const w = words(langOf(state, project ?? (items[0] && itemProject(items[0]))));
-  const cards = items.filter((i) => i.kind !== "pr").length;
-  const counts = w.counts(cards, items.length - cards);
+  const replies = items.filter((i) => i.kind === "reply").length;
+  const cards = items.filter((i) => i.card).length;
+  const counts = w.counts(cards, items.length - cards - replies, replies);
   const head = when === "afterTurn" ? w.afterTurn(counts) : w.pending(counts, project);
-  return [head, ...inboxLines(items, state), cards ? w.actClose : w.act].join("\n");
+  return [head, ...inboxLines(items, state), cards ? w.actClose : items.length > replies ? w.act : ""].filter(Boolean).join("\n");
 }
 
 /** How long the human has to answer in chat before the session is asked to use a card. */

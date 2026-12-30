@@ -85,6 +85,8 @@ The output looks like `[project] c4 "Ship the top-box ending?" chose 2 (Top box)
 
 A card can also come back as `[project] c4 "…" dismissed by the human: no longer needed, do not act on it`. The human closed it without answering. Drop that step, do not open the card again, and go on with the rest of the work.
 
+The human can also write to you from what you said before, without a card: `[project] The human wrote to you in Parawatch:`, their words, and under them what they were reading (what they had said, your answer, your last report since). Treat it like a message typed in your session. The quoted part is there so you need not search your log for it. They read the last message of your turn in Parawatch, so put the whole answer there; there is no card to close.
+
 An answered card is out of the human's inbox and counts as yours until you close it or put it back. If the work takes a while, say so with `parawatch comment <card> "<text>"`: the note shows on the card, but the human is not asked again and nothing comes back to them by it. A card you leave without a word for a day, or leave open when you finish, returns to them as left by the agent. Never answer a card yourself: `answer` is the human's.
 
 ## 5. Long jobs that leave no agent log

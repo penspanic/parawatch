@@ -1564,4 +1564,60 @@ describe("replies", () => {
     key("^", { code: "Digit6", altKey: true });
     expect($(".pw-listhead h2")!.textContent).toBe("Replies");
   });
+
+  const write = (text: string) => {
+    const box = $<HTMLTextAreaElement>(".pw-detail .pw-note")!;
+    box.value = text;
+    box.dispatchEvent(new Event("input", { bubbles: true }));
+  };
+
+  it("goes on from an answer: the words go to its session, and are shown on their way", async () => {
+    const x = answered("s2", 10);
+    const id = `s2@${ago(0)}`;
+    backend.exchangeReply = vi.fn(async () => id);
+    mount(snapshot({ exchanges: [x], listeners: [{ consumer: "c", scope: "session", session: "s2", pid: 1, since: ago(5) }] as Snapshot["listeners"] }));
+    open("replies");
+    pick(`said:${x.id}`);
+    expect(detail().textContent).not.toContain("not listening");
+    expect(button("Send")!.disabled).toBe(true);
+    write("and for the phone?");
+    await tick();
+    button("Send")!.click();
+    await tick(20);
+    expect(backend.exchangeReply).toHaveBeenCalledWith(x.id, { text: "and for the phone?", attach: undefined });
+    expect(detail().querySelector("h1")!.textContent).toBe("and for the phone?");
+    expect(detail().textContent).toContain("On its way to the session");
+    expect(count("replies")).toBe("0");
+    // back to what it is about
+    button("About")!.click();
+    expect(detail().querySelector("h1")!.textContent).toBe("words 10");
+  });
+
+  it("keeps what was written when it could not be sent", async () => {
+    const x = answered("s2", 10);
+    backend.exchangeReply = vi.fn(async () => Promise.reject(new Error("no room")));
+    mount(snapshot({ exchanges: [x] }));
+    open("replies");
+    pick(`said:${x.id}`);
+    write("again");
+    await tick();
+    button("Send")!.click();
+    await tick(20);
+    expect(notices).toEqual(["Could not send it: no room"]);
+    expect($<HTMLTextAreaElement>(".pw-detail .pw-note")!.value).toBe("again");
+  });
+
+  it("says before sending when the session is closed, and takes nothing for an archived one", () => {
+    backend.exchangeReply = vi.fn(async () => "");
+    const a = answered("s2", 10);
+    const b = answered("s3", 20, { archived: true });
+    mount(snapshot({ exchanges: [a, b] }));
+    open("replies");
+    pick(`said:${a.id}`);
+    expect(detail().textContent).toContain("This session is not listening now. It gets this when you next write to it there.");
+    pick(`said:${b.id}`);
+    expect(detail().textContent).toContain("This session is archived.");
+    expect($(".pw-detail .pw-note")).toBeNull();
+    expect(button("Open session")).toBeDefined();
+  });
 });

@@ -8,7 +8,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { app, autoUpdater as squirrel, BrowserWindow, clipboard, ClipboardItem, dialog, ipcMain, Menu, nativeImage, nativeTheme, Notification, protocol, shell, systemPreferences, Tray, powerMonitor } from "electron";
 import { readClient, recordClient, versionSkew } from "../../../src/core/clients.js";
-import { answerCard, dismissCard, endedSessions, hideRun, holdListeners, makeLead, readState, releaseListeners, ignorePr, markExchangesRead, markPrsSeen, setIssueAside, UserError } from "../../../src/core/ops.js";
+import { answerCard, dismissCard, endedSessions, hideRun, holdListeners, makeLead, readState, releaseListeners, ignorePr, markExchangesRead, markPrsSeen, replyToExchange, setIssueAside, UserError } from "../../../src/core/ops.js";
 import { CodexWaker, thisMachine } from "../../../src/core/codexWake.js";
 import { cardContextLine, inAppUrl, resolveGoto } from "../../../src/core/desktop.js";
 import { followEvents } from "../../../src/core/follow.js";
@@ -218,7 +218,7 @@ let looked = false;
 /** Read what the sessions' logs got, then show it. The first look back takes a second or two and holds nothing up. */
 function look(): void {
   void talkLog
-    .read()
+    .read(Date.now(), readState().replies.values())
     .then(() => {
       looked = true;
       markExchangesRead(seenInApp(talkLog.talks(), powerMonitor.getSystemIdleTime() < 60));
@@ -971,6 +971,13 @@ function registerIpc(): void {
     if (!Array.isArray(ids) || ids.some((k) => typeof k !== "string")) return;
     markExchangesRead(ids);
     refresh();
+  });
+  ipcMain.handle("pw:exchange-reply", (_e, id: string, reply: { text?: string; attach?: string[] }) => {
+    const x = latest?.exchanges?.find((y) => y.id === id);
+    if (!x) throw new UserError("That answer is no longer in the list");
+    const said = replyToExchange(x, reply?.text ?? "", reply?.attach);
+    refresh();
+    return said;
   });
   ipcMain.handle("pw:deploy-decide", async (_e, key: string, decision: "approved" | "rejected") => {
     if (decision !== "approved" && decision !== "rejected") throw new UserError("Approve or reject");

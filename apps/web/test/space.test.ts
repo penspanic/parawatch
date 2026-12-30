@@ -104,12 +104,15 @@ describe("a phone on the relay", () => {
     // its session is in no list of runs any more, and still opens
     await backend.goto("s9");
     expect(opened).toEqual(["https://claude.ai/code/y"]);
+    const said = await backend.exchangeReply!(x.id, { text: "Since when?" });
+    expect(phone.snapshot().exchanges?.[0]).toMatchObject({ id: said, said: "Since when?", waiting: true, device: "mac", to: x.id });
     await backend.exchangesRead!([x.id]);
     await backend.exchangesRead!([x.id]);
-    expect(phone.snapshot().exchanges?.[0]?.read).toBe(true);
+    expect(phone.snapshot().exchanges?.[1]?.read).toBe(true);
     await mac.once();
     const events = parseEventLines(fs.readFileSync(path.join(dir, "events/phone.jsonl"), "utf8"));
-    expect(events.filter((e) => e.type === "exchange.read")).toHaveLength(1);
+    // going on from it said that it was read
+    expect(events.map((e) => e.type)).toEqual(["exchange.reply"]);
   });
 
   it("shows the cards, runs and waits of the machines, and its answers reach them", async () => {

@@ -218,9 +218,17 @@ export function doneItems(s: Snapshot, now = Date.now()): Item[] {
   return out.filter((i) => (i.at ?? "") >= today).sort((a, b) => (b.at ?? "").localeCompare(a.at ?? ""));
 }
 
+/** Whether words for the session of this exchange reach it on their own: it waits for news, or its turn ends soon. */
+export function reachable(x: Exchange, s: Snapshot): boolean {
+  if (x.archived) return false;
+  const r = s.runs.find((y) => y.id === x.session);
+  return (!!r && isLive(r)) || (s.listeners ?? []).some((l) => l.scope === "session" && same(l.session, x.session));
+}
+
 /** What an exchange without an answer says in its place. */
 export function noAnswer(x: Exchange, s: Snapshot): string {
   const r = s.runs.find((y) => y.id === x.session);
+  if (x.waiting) return reachable(x, s) ? "On its way to the session" : "Waits until you next write to the session";
   return x.stopped ? "Stopped before an answer" : r && isLive(r) ? doing(r, s) : "No answer yet";
 }
 
@@ -240,7 +248,7 @@ export function replyItems(s: Snapshot, nameOf: (r: Run) => string, reading?: st
   for (const x of s.exchanges ?? []) {
     const r = s.runs.find((y) => y.id === x.session);
     if (isUnread(x) || `said:${x.id}` === reading) fresh.push(item(x, { group: "Not read yet", at: x.answeredAt, tone: isUnread(x) ? "go" : "rest", fresh: isUnread(x) }));
-    else if (!x.answer && !x.stopped && r && isLive(r)) pending.push(item(x, { group: "Being answered", tone: "wait" }));
+    else if (x.waiting || (!x.answer && !x.stopped && r && isLive(r))) pending.push(item(x, { group: "Being answered", tone: "wait" }));
     else rest.push(item(x, { group: dayName(x.at, now), dated: true }));
   }
   fresh.sort((a, b) => (b.at ?? "").localeCompare(a.at ?? ""));
