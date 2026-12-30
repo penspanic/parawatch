@@ -3,7 +3,7 @@
  * through the relay. What only a machine can do (open a file, jump into a session, run Codex) says
  * where to do it instead.
  */
-import { sessionsOf } from "../../../src/core/exchanges.js";
+import { replyTo, sessionsOf } from "../../../src/core/exchanges.js";
 import type { Backend, Reply, Run } from "@parawatch/panel";
 import type { Space } from "./space";
 import { cardFiles } from "../../../src/core/state.js";
@@ -84,6 +84,15 @@ export function phoneBackend(space: Space, openUrl: (url: string) => void, notic
 
     async hideRun(id: string) {
       await space.append({ type: "run.hide", run: id });
+    },
+
+    async exchangeReply(id: string, r: { text?: string }) {
+      const x = space.snapshot().exchanges?.find((y) => y.id === id);
+      if (!x) throw new Error("That answer is no longer in the list");
+      if (!r.text?.trim()) throw new Error("Write something first");
+      const reply = replyTo(x, r.text);
+      await space.append({ type: "exchange.reply", reply });
+      return reply.id;
     },
 
     async exchangesRead(ids: string[]) {

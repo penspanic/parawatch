@@ -15,7 +15,7 @@ When a session's turn ends with a question for the human and no card, parawatch 
 
 ## Replies
 
-The app also reads from the same logs what you wrote to each session and the message its turn ended with, for the last three days. Only words Claude Code marks as typed by a person count; messages from other sessions, notices of finished jobs and jobs run with `codex exec` do not. What a session reports after its answer without you having written again is kept apart as a later report. With the Claude desktop app, an answer you saw there while it was the last message counts as read. When a log is first read, the app looks back at most 64 MB in it.
+The app also reads from the same logs what you wrote to each session and the message its turn ended with, for the last three days. Only words Claude Code marks as typed by a person count; messages from other sessions, notices of finished jobs and jobs run with `codex exec` do not. What a session reports after its answer without you having written again is kept apart as a later report. With the Claude desktop app, an answer you saw there while it was the last message counts as read. Words written under an answer in the app are news for that session, passed on like an answer on a card (see [agents.md](agents.md#waking-a-claude-code-session)); the log has them only as what a tool or hook printed, so the app knows from its own events that they were the human's. When a log is first read, the app looks back at most 64 MB in it.
 
 ## Adding a runtime
 

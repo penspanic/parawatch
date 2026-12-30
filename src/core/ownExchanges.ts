@@ -2,7 +2,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import type { Talk } from "../adapters/exchanges.js";
-import { lastFocused, withRemote } from "./desktop.js";
+import { archivedSessions, lastFocused, withRemote } from "./desktop.js";
 import { toShare, type SharedExchanges } from "./exchanges.js";
 import { attribute } from "./runs.js";
 import type { State } from "./state.js";
@@ -32,9 +32,10 @@ export function ownExchanges(talks: Talk[], state: State, runs: Run[]): Exchange
   const older = new Map<string, Run>();
   for (const t of talks) if (!known.has(t.session) && !older.has(t.session)) older.set(t.session, { id: t.session, runtime: t.runtime, kind: "session", title: "", state: "unknown", cwd: t.cwd, touched: t.touched });
   for (const r of withRemote(attribute([...older.values()], state))) known.set(r.id, r);
+  const archived = archivedSessions();
   return talks.map(({ cwd: _c, touched: _t, laterFrom: _l, followed, ...x }) => {
     const r = known.get(x.session)!;
-    return { ...x, read: followed || state.readExchanges.has(x.id) || undefined, project: r.project, from: r.name || r.work || r.title || x.session.slice(0, 8), remote: r.remote };
+    return { ...x, read: followed || state.readExchanges.has(x.id) || undefined, project: r.project, from: r.name || r.work || r.title || x.session.slice(0, 8), remote: r.remote, archived: archived(x.session) || undefined };
   });
 }
 

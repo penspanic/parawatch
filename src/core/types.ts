@@ -378,6 +378,10 @@ export type EventBody =
   | { type: "pr.seen"; pr: string }
   /** the human read what a session answered them (`Exchange.id`), here or in the session's own app */
   | { type: "exchange.read"; exchange: string }
+  /** the human went on from an exchange in parawatch: their words go to its session with what they are about */
+  | { type: "exchange.reply"; reply: ExchangeReply }
+  /** the session got those words (`ExchangeReply.id`) */
+  | { type: "exchange.given"; exchange: string }
   /** left in a single-machine log that moved to a shared folder, so older copies stop writing to it */
   | { type: "store.moved"; to: string };
 
@@ -411,6 +415,24 @@ export interface Snapshot {
   devices?: { me: string; others: string[] };
 }
 
+/** What the human wrote to a session from parawatch, about something it said before. */
+export interface ExchangeReply {
+  /** the id of the exchange it begins: `<session>@<at>` */
+  id: string;
+  session: string;
+  runtime: string;
+  at: string;
+  text: string;
+  attach?: string[];
+  /** the exchange it goes on from, as the human had it in front of them, long texts cut */
+  about: Pick<Exchange, "id" | "at" | "said" | "answer" | "answeredAt" | "later">;
+  project?: string;
+  from?: string;
+  remote?: string;
+  /** when the session got it */
+  given?: string;
+}
+
 /** Something the human said in a session, with the session's answer: read from its log. */
 export interface Exchange {
   /** `<session>@<at>` */
@@ -429,6 +451,12 @@ export interface Exchange {
   stopped?: boolean;
   /** the human read the answer */
   read?: boolean;
+  /** the exchange it goes on from, when they wrote it in parawatch */
+  to?: string;
+  /** written in parawatch and not with the session yet */
+  waiting?: boolean;
+  /** its session is archived in the Claude app */
+  archived?: boolean;
   project?: string;
   /** what the session is called */
   from?: string;

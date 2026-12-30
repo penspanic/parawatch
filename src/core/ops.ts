@@ -8,7 +8,8 @@ import { allAnswers, findId, fold, nextId, sessionTitle, type State } from "./st
 import { collectRuns } from "./runs.js";
 import { projectRepo } from "./repos.js";
 import { pathMap, unsyncedFiles } from "./sync.js";
-import { CARD_KINDS, HUMAN, PR_CHANGES, type Card, type CardContentEdit, type CardEditInput, type CardKind, type Claim, type Listener, type PrChange, type PrRef, type PwEvent } from "./types.js";
+import { replyTo } from "./exchanges.js";
+import { type Exchange, type ExchangeReply, CARD_KINDS, HUMAN, PR_CHANGES, type Card, type CardContentEdit, type CardEditInput, type CardKind, type Claim, type Listener, type PrChange, type PrRef, type PwEvent } from "./types.js";
 import { LANGS, isLang } from "./lang.js";
 
 export { UserError, sessionTitle };
@@ -602,6 +603,20 @@ export function markExchangesRead(ids: string[]): void {
   if (fresh.length) withLock(() => appendLocked(() => fresh.map((id) => ({ type: "exchange.read" as const, exchange: id }))));
 }
 
+/** The human goes on from an exchange: its session gets their words, with what they are about. Returns the exchange they begin. */
+export function replyToExchange(x: Exchange, text: string, attach?: string[]): string {
+  if (!text.trim() && !attach?.length) throw new UserError("write something first");
+  const reply = replyTo(x, text, absPaths(attach));
+  appendEvent(() => ({ type: "exchange.reply", reply }));
+  return reply.id;
+}
+
+/** Write down that a session got what the human wrote to it from parawatch, so its answer is known when it comes. */
+export function gaveReplies(items: InboxItem[]): void {
+  const ids = items.flatMap((i) => (i.kind === "reply" && i.reply ? [i.reply.id] : []));
+  if (ids.length) withLock(() => appendLocked(() => ids.map((id) => ({ type: "exchange.given" as const, exchange: id }))));
+}
+
 /** Something another tool saw on a PR (a merge bot, a ticket system), recorded like GitHub's own. */
 export function prEvent(pr: PrRef, change: string, opts: { by?: string; text?: string; title?: string } = {}): void {
   if (!PR_CHANGES.includes(change as PrChange)) throw new UserError(`change must be one of ${PR_CHANGES.join(", ")}`);
@@ -625,11 +640,13 @@ export interface InboxItem {
   dev?: string;
   at: string;
   /** "handed": the human gave this session a card (with its last answer) or a pull request */
-  kind: "answer" | "comment" | "dismissed" | "pr" | "handed";
+  kind: "answer" | "comment" | "dismissed" | "pr" | "handed" | "reply";
   /** the card answered or commented on; absent for pull request news */
   card?: Card;
   /** pull request news for a PR linked to the project; no change when it was handed over */
   pr?: { ref: PrRef; change?: PrChange; title?: string; text?: string; project?: string };
+  /** what the human wrote about something the session said before */
+  reply?: ExchangeReply;
   by: string;
   choice?: number;
   choiceText?: string;
@@ -802,6 +819,12 @@ export function inboxFrom(events: PwEvent[], after: Position | number, filter: I
       // itself and the bot comments after it, stays on the pull request
       if (filter.session && !sameSession(link.session, filter.session) && finished.has(ev.pr.key)) continue;
       out.push({ seq: ev.seq, dev: ev.dev, at: ev.ts, kind: "pr", by: ev.by ?? ev.source, pr: { ref: ev.pr, change: ev.change, title: ev.title, text: ev.text, project: link.project }, ...(isQuiet(ev, link.project, filter, lead) ? { quiet: true } : {}) });
+      continue;
+    }
+    if (ev.type === "exchange.reply") {
+      // for that session alone, also when it said it is done: nobody else was asked
+      if (!isAfter(ev, pos) || filter.card || !filter.session || !sameSession(ev.reply.session, filter.session)) continue;
+      out.push({ seq: ev.seq, dev: ev.dev, at: ev.ts, kind: "reply", by: HUMAN, reply: ev.reply });
       continue;
     }
     if (ev.type === "card.close") {
@@ -1078,6 +1101,8 @@ function firstSeen(session: string, events: PwEvent[]): number {
         return sameSession(ev.link.session, session);
       case "card.hand":
         return sameSession(ev.session, session);
+      case "exchange.reply":
+        return sameSession(ev.reply.session, session);
       default:
         return false;
     }
@@ -1116,7 +1141,10 @@ export function readInbox(consumer: string, filter: InboxFilter, move: boolean, 
   };
   const items = read(false);
   // two waits of one session (its own and the one its Stop hook keeps) take each item once
-  return move && items.length ? withLock(() => read(true)) : items;
+  if (!move || !items.length) return items;
+  const taken = withLock(() => read(true));
+  gaveReplies(taken);
+  return taken;
 }
 
 /**

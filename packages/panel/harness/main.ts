@@ -678,6 +678,14 @@ const backend: Backend = {
     log(`seen ${keys.join(" ")}`);
     seenPr = true;
   },
+  exchangeReply: async (id, r) => {
+    log(`wrote about ${id}: ${r.text ?? ""}`);
+    const x = fakeTalks.find((y) => y.id === id)!;
+    const now = new Date().toISOString();
+    fakeTalks.unshift({ id: `${x.session}@${now}`, session: x.session, runtime: x.runtime, at: now, said: r.text ?? "(a picture)", to: id, waiting: true, project: x.project, from: x.from });
+    x.read = true;
+    return `${x.session}@${now}`;
+  },
   exchangesRead: async (ids) => {
     log(`answers read ${ids.join(" ")}`);
     for (const x of fakeTalks) if (ids.includes(x.id)) x.read = true;

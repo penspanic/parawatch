@@ -38,7 +38,14 @@ export interface Words {
   earlier: (round: number) => string;
   dismissed: string;
   /** "N answer(s) on cards and M pull request update(s)" */
-  counts: (cards: number, prs: number) => string;
+  counts: (cards: number, prs: number, replies?: number) => string;
+  /** the human's own words follow, then what they are about: their earlier words, the answer, the last report since */
+  wrote: string;
+  about: string;
+  theySaid: (at: string) => string;
+  youSaid: (at: string) => string;
+  youReported: (n: number, at: string) => string;
+  replyAct: string;
   /** news that arrived after the turn ended (the Stop hook) */
   afterTurn: (counts: string) => string;
   /** news not handled yet (the prompt hook) */
@@ -81,7 +88,13 @@ const EN: Words = {
   again: (card) => `no choice made; when you have what they asked for, show it on the same card: parawatch again ${card} "<what is new>" --attach <file>`,
   earlier: (round) => `this answers round ${round}, not the card as it is now`,
   dismissed: "dismissed by the human: no longer needed, do not act on it",
-  counts: (cards, prs) => [cards ? `${cards} answer(s) on cards` : "", prs ? `${prs} pull request update(s)` : ""].filter(Boolean).join(" and "),
+  counts: (cards, prs, replies) => [replies ? `${replies} message(s) from the human` : "", cards ? `${cards} answer(s) on cards` : "", prs ? `${prs} pull request update(s)` : ""].filter(Boolean).join(" and "),
+  wrote: "The human wrote to you in Parawatch:",
+  about: "They wrote it while reading this:",
+  theySaid: (at) => `They had said (${at}):`,
+  youSaid: (at) => `You answered (${at}):`,
+  youReported: (n, at) => `Your last of ${n} report(s) since (${at}):`,
+  replyAct: "Treat it like a message they typed in this session. They read the last message of your turn in Parawatch, so put the whole answer there.",
   afterTurn: (counts) => `Parawatch: ${counts} for this session, which arrived after your turn ended.`,
   pending: (counts, project) => `Parawatch: ${counts} ${project ? `for ${project} ` : ""}that you have not handled yet.`,
   leftHead: "Parawatch: your turn ended with something for the human only in chat, on no card.",
@@ -125,7 +138,13 @@ const KO: Words = {
   again: (card) => `아직 고르지 않음. 말한 것이 준비되면 같은 카드로 다시 보여 주세요: parawatch again ${card} "<새로운 점>" --attach <파일>`,
   earlier: (round) => `${round}회차에 대한 답이며 지금 카드에 대한 답이 아님`,
   dismissed: "사람이 닫음: 더 필요 없으니 이 일은 하지 마세요",
-  counts: (cards, prs) => [cards ? `카드 답 ${cards}건` : "", prs ? `PR 소식 ${prs}건` : ""].filter(Boolean).join(", "),
+  counts: (cards, prs, replies) => [replies ? `사람이 쓴 말 ${replies}건` : "", cards ? `카드 답 ${cards}건` : "", prs ? `PR 소식 ${prs}건` : ""].filter(Boolean).join(", "),
+  wrote: "사람이 Parawatch 에서 이 세션에 쓴 말:",
+  about: "아래를 읽으며 쓴 말입니다.",
+  theySaid: (at) => `그때 사람이 한 말(${at}):`,
+  youSaid: (at) => `그때 한 답(${at}):`,
+  youReported: (n, at) => `그 뒤 보고 ${n}건 가운데 마지막(${at}):`,
+  replyAct: "이 세션에 직접 입력한 말과 똑같이 다루세요. 사람은 턴의 마지막 메시지를 Parawatch 에서 읽으니 답 전체를 거기에 쓰세요.",
   afterTurn: (counts) => `Parawatch: 턴이 끝난 뒤 이 세션에 ${counts}이 왔습니다.`,
   pending: (counts, project) => `Parawatch: ${project ? `${project} 에 ` : ""}아직 처리하지 않은 ${counts}이 있습니다.`,
   leftHead: "Parawatch: 사람이 보거나 답할 것을 카드 없이 채팅에만 남기고 턴을 끝냈습니다.",

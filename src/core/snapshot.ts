@@ -82,7 +82,7 @@ export function snapshot(opts: { sinceHours?: number; project?: string; closedSi
 function exchangeViews(talks: Talk[], state: State, runs: Run[]): Exchange[] {
   const own = ownExchanges(talks, state, runs);
   shareExchanges(own);
-  return joinExchanges(own, othersExchanges(), state.readExchanges);
+  return joinExchanges(own, othersExchanges(), state.readExchanges, state.replies);
 }
 
 /**

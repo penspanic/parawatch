@@ -22,7 +22,7 @@ import { codexSessionsDir } from "../adapters/codex.js";
 import { findCodex } from "./codexChat.js";
 import { inboxLines, itemProject } from "./format.js";
 import { langOf, words } from "./lang.js";
-import { endedSessions, inboxScope, listeners, sameSession, sessionConsumer, takeInbox, type InboxItem } from "./ops.js";
+import { endedSessions, gaveReplies, inboxScope, listeners, sameSession, sessionConsumer, takeInbox, type InboxItem } from "./ops.js";
 import type { State } from "./state.js";
 import type { Listener } from "./types.js";
 
@@ -57,7 +57,7 @@ export interface Wakeable {
   project?: string;
 }
 
-/** The sessions parawatch knows of that could have news: claimed, owning a card, or linked to a pull request. */
+/** The sessions parawatch knows of that could have news: claimed, owning a card, linked to a pull request, or written to from parawatch. */
 export function knownSessions(state: State, ended = endedSessions(state)): Wakeable[] {
   const out = new Map<string, Wakeable>();
   const add = (session: string | undefined) => {
@@ -67,6 +67,7 @@ export function knownSessions(state: State, ended = endedSessions(state)): Wakea
   for (const c of state.claims) add(c.session);
   for (const c of state.cards.values()) if (c.status !== "closed") add(c.session);
   for (const l of state.prLinks.values()) add(l.session);
+  for (const r of state.replies.values()) if (!r.given) add(r.session);
   for (const w of out.values()) w.project = state.claims.find((c) => sameSession(c.session, w.session))?.project;
   return [...out.values()];
 }
@@ -117,6 +118,7 @@ export class CodexWaker {
           .queue(k.session, wakeMessage(items, state, k.project))
           .then(() => {
             this.failedAt.delete(k.session);
+            gaveReplies(items);
             this.log(`passed ${items.length} item(s) to Codex session ${k.session.slice(0, 8)}`);
           })
           .catch((err: unknown) => {

@@ -498,7 +498,7 @@ export class Space {
       cards,
       runs: withoutHidden(runs, state),
       deploys: deployViews(state),
-      exchanges: joinExchanges([], shared, state.readExchanges, now),
+      exchanges: joinExchanges([], shared, state.readExchanges, state.replies, now),
       listeners,
       devices: { me: this.device, others: this.devices().filter((d) => d !== this.device && this.text.has(`events/${d}.jsonl`)) },
     };

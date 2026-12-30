@@ -44,6 +44,8 @@ export interface Backend {
   ignorePr?(key: string, ignore: boolean): Promise<void>;
   /** The human saw these pull requests on their turn: they stop being marked new and counted in the badge. Hosts without it never mark them seen. */
   prsSeen?(keys: string[]): Promise<void>;
+  /** Write to the session of an exchange, about it. Resolves to the id of the exchange the words begin. */
+  exchangeReply?(id: string, reply: { text?: string; attach?: string[] }): Promise<string>;
   /** The human read these answers of sessions (`Exchange.id`). Hosts without it never mark them read. */
   exchangesRead?(ids: string[]): Promise<void>;
   /** Mark a GitHub notification read, on GitHub too. Hosts without it show no button. */

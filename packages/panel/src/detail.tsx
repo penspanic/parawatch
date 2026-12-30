@@ -10,7 +10,7 @@ import { ChatPane } from "./chat";
 import { basename, isMedia, isSound, stripFrontmatter, URL_RE } from "./files";
 import { buildMedia, lightChoice, openView } from "./gallery";
 import { splitInlineList } from "./inlineList";
-import { doing, newsOf, NONE, noAnswer, noteOf, prWait, same, under, waitingFor } from "./model";
+import { doing, newsOf, NONE, noAnswer, noteOf, prWait, reachable, same, under, waitingFor } from "./model";
 import { level, tilt } from "./motion";
 import { type Draft, type Panel, said } from "./panel";
 import { linkRefs, plainLinks } from "./refs";
@@ -643,25 +643,27 @@ function choiceRoom(detail: HTMLElement, box: HTMLElement, media: boolean): { ti
 const PLACEHOLDER: Record<Card["kind"], string> = { decide: "Write an answer", try: "What did you see?", block: "Add a note", todo: "Add a note" };
 const PRIMARY: Partial<Record<Card["kind"], string>> = { try: "Looks good", block: "Done", todo: "Done" };
 
-/** Choices, a note, files dropped or pasted, and the button that sends it all. */
-function ReplyBar({ p, c, choices, light }: { p: Panel; c: Card; choices: boolean; light: (n: number | undefined) => void }): JSX.Element {
-  const key = `card:${c.id}`;
+interface Writing {
+  d: Draft;
+  written: boolean;
+  /** files hover over the page */
+  drop: boolean;
+  /** the bar, for finding what files may be dropped on */
+  bar: { current: HTMLDivElement | null };
+  paste: (e: ClipboardEvent) => void;
+  input: (text: string) => void;
+  /** the files so far, each with a button that takes it off */
+  chips: JSX.Element | null;
+}
+
+/** What is being written under `key`: a note and files, pasted or dropped anywhere on `zone`. Kept while the human looks elsewhere. */
+function useWriting(p: Panel, key: string, zone: string): Writing {
   const [, redraw] = useState(0);
   const [drop, setDrop] = useState(false);
-  const [arming, setArming] = useState(false);
   let draft = p.drafts.get(key);
   if (!draft) p.drafts.set(key, (draft = { note: "", attach: [] }));
   const d: Draft = draft;
   const bump = () => redraw((x) => x + 1);
-  const busy = p.busy.has(key);
-  const written = !!d.note.trim() || d.attach.length > 0;
-  const primary = PRIMARY[c.kind];
-  const armed = p.armed;
-  const say = armed ? `Send ${armed}` : written ? "Send" : (primary ?? "Send");
-  const send = (from: HTMLElement | null) => {
-    const r: Reply = armed ? { choice: armed } : !written && primary ? { comment: primary } : {};
-    void p.send(c, r, from);
-  };
   const add = (f: string | undefined) => {
     if (f && !d.attach.includes(f)) d.attach.push(f);
     bump();
@@ -692,50 +694,67 @@ function ReplyBar({ p, c, choices, light }: { p: Panel; c: Card; choices: boolea
       else add(path);
     }
   };
-  // files may be dropped anywhere on the card, not only on this bar
+  // files may be dropped anywhere on it, not only on this bar
   const bar = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
-    const zone = bar.current!.closest<HTMLElement>(".pw-card")!;
+    const area = bar.current!.closest<HTMLElement>(zone)!;
     const over = (e: DragEvent) => {
       if (!e.dataTransfer?.types.includes("Files")) return;
       e.preventDefault();
       setDrop(true);
     };
     const out = (e: DragEvent) => {
-      if (!zone.contains(e.relatedTarget as Node | null)) setDrop(false);
+      if (!area.contains(e.relatedTarget as Node | null)) setDrop(false);
     };
-    zone.addEventListener("dragover", over);
-    zone.addEventListener("dragleave", out);
-    zone.addEventListener("drop", dropped);
+    area.addEventListener("dragover", over);
+    area.addEventListener("dragleave", out);
+    area.addEventListener("drop", dropped);
     return () => {
-      zone.removeEventListener("dragover", over);
-      zone.removeEventListener("dragleave", out);
-      zone.removeEventListener("drop", dropped);
+      area.removeEventListener("dragover", over);
+      area.removeEventListener("dragleave", out);
+      area.removeEventListener("drop", dropped);
     };
-  }, [c.id]);
+  }, [key]);
+  const chips = d.attach.length ? (
+      <div class="pw-chips">
+        {d.attach.map((f) => (
+          <span key={f} class="pw-chip" title={f}>
+            <Icon p={p} name="paperclip" />
+            <span>{basename(f)}</span>
+            <button
+              aria-label={`Remove ${basename(f)}`}
+              onClick={() => {
+                d.attach = d.attach.filter((a) => a !== f);
+                bump();
+              }}
+            >
+              ×
+            </button>
+          </span>
+        ))}
+      </div>
+    ) : null;
+  return { d, written: !!d.note.trim() || d.attach.length > 0, drop, bar, paste, input: (text) => ((d.note = text), bump()), chips };
+}
+
+/** Choices, a note, files dropped or pasted, and the button that sends it all. */
+function ReplyBar({ p, c, choices, light }: { p: Panel; c: Card; choices: boolean; light: (n: number | undefined) => void }): JSX.Element {
+  const key = `card:${c.id}`;
+  const [arming, setArming] = useState(false);
+  const { d, written, drop, bar, paste, input, chips } = useWriting(p, key, ".pw-card");
+  const busy = p.busy.has(key);
+  const primary = PRIMARY[c.kind];
+  const armed = p.armed;
+  const say = armed ? `Send ${armed}` : written ? "Send" : (primary ?? "Send");
+  const send = (from: HTMLElement | null) => {
+    const r: Reply = armed ? { choice: armed } : !written && primary ? { comment: primary } : {};
+    void p.send(c, r, from);
+  };
   return (
     <Foot>
       <div ref={bar} class={`pw-reply${drop ? " is-drop" : ""}${armed || written || primary ? "" : " is-blank"}`}>
         {choices && c.options?.length ? <Choices key={c.id} p={p} c={c} light={light} /> : null}
-        {d.attach.length ? (
-          <div class="pw-chips">
-            {d.attach.map((f) => (
-              <span key={f} class="pw-chip" title={f}>
-                <Icon p={p} name="paperclip" />
-                <span>{basename(f)}</span>
-                <button
-                  aria-label={`Remove ${basename(f)}`}
-                  onClick={() => {
-                    d.attach = d.attach.filter((a) => a !== f);
-                    bump();
-                  }}
-                >
-                  ×
-                </button>
-              </span>
-            ))}
-          </div>
-        ) : null}
+        {chips}
         <div class="pw-line">
           <textarea
             class="pw-note"
@@ -745,10 +764,7 @@ function ReplyBar({ p, c, choices, light }: { p: Panel; c: Card; choices: boolea
             disabled={busy}
             placeholder={c.kind === "decide" && c.options?.length ? "Or write an answer" : PLACEHOLDER[c.kind]}
             title="Paste or drop a picture to attach it. ⌘↩ sends."
-            onInput={(e) => {
-              d.note = e.currentTarget.value;
-              bump();
-            }}
+            onInput={(e) => input(e.currentTarget.value)}
             onKeyDown={(e) => {
               if (e.key !== "Enter" || e.isComposing || !(e.metaKey || e.ctrlKey)) return;
               e.preventDefault();
@@ -778,6 +794,64 @@ function ReplyBar({ p, c, choices, light }: { p: Panel; c: Card; choices: boolea
           >
             {arming ? "Really dismiss?" : "Dismiss"}
           </button>
+        </div>
+      </div>
+    </Foot>
+  );
+}
+
+/** Going on from what a session said: the words go to it with what they are about. */
+function WriteBar({ p, x }: { p: Panel; x: Exchange }): JSX.Element {
+  const key = `said:${x.id}`;
+  const { d, written, drop, bar, paste, input, chips } = useWriting(p, key, ".pw-detail");
+  const busy = p.busy.has(key);
+  const can = !!p.backend.exchangeReply && !x.archived;
+  const open = canOpenExchange(x) ? (
+    <button class={`pw-btn${can ? " is-mark" : " is-primary"}`} aria-label="Open session" title="Open the session" onClick={() => p.goto(x.session)}>
+      {can ? <Icon p={p} name="external-link" /> : "Open session"}
+    </button>
+  ) : null;
+  const note = x.archived
+    ? "This session is archived."
+    : can && !reachable(x, p.snapshot!)
+      ? "This session is not listening now. It gets this when you next write to it there."
+      : !open && !can
+        ? `Runs on ${x.device}, with no Remote Control link to open it from here`
+        : undefined;
+  return (
+    <Foot>
+      <div ref={bar} class={`pw-reply${can && drop ? " is-drop" : ""}${written ? "" : " is-blank"}`}>
+        {note ? <p class="pw-delivery">{note}</p> : null}
+        {can ? chips : null}
+        <div class="pw-line">
+          {can ? (
+            <>
+              <textarea
+                key={key}
+                class="pw-note"
+                rows={1}
+                defaultValue={d.note}
+                disabled={busy}
+                placeholder="Write about this"
+                title="Paste or drop a picture to attach it. ⌘↩ sends."
+                onInput={(e) => input(e.currentTarget.value)}
+                onKeyDown={(e) => {
+                  if (e.key !== "Enter" || e.isComposing || !(e.metaKey || e.ctrlKey)) return;
+                  e.preventDefault();
+                  void p.writeOn(x);
+                }}
+                onPaste={paste}
+              />
+              <button class={`pw-btn pw-send${written ? " is-primary" : ""}`} disabled={busy || !written} onClick={() => void p.writeOn(x)}>
+                Send
+                <kbd aria-label="Command Enter">
+                  <Icon p={p} name="command" />
+                  <Icon p={p} name="corner-down-left" />
+                </kbd>
+              </button>
+            </>
+          ) : null}
+          {open}
         </div>
       </div>
     </Foot>
@@ -1095,6 +1169,7 @@ function ExchangeDetail({ p, x }: { p: Panel; x: Exchange }): JSX.Element {
   const fold = `said:${x.id}`;
   const open = !!p.folds.get(fold);
   const name = r ? p.nameOf(r) : (x.from ?? x.session.slice(0, 8));
+  const before = x.to ? s.exchanges?.find((y) => y.id === x.to) : undefined;
   return (
     <>
       <Head
@@ -1115,6 +1190,12 @@ function ExchangeDetail({ p, x }: { p: Panel; x: Exchange }): JSX.Element {
           </button>
         ) : null}
         {long && open ? <p class="pw-said">{x.said}</p> : null}
+        {before ? (
+          <button class="pw-said-more" onClick={() => p.select(`said:${before.id}`)}>
+            <Icon p={p} name="corner-down-left" />
+            <span class="pw-one">{`About “${clean(before.said)}”`}</span>
+          </button>
+        ) : null}
       </Head>
       <Body>
         {x.answer ? <Md p={p} text={plainLinks(x.answer)} cls="pw-md" /> : <p class="pw-doing">{noAnswer(x, s)}</p>}
@@ -1128,17 +1209,7 @@ function ExchangeDetail({ p, x }: { p: Panel; x: Exchange }): JSX.Element {
           </div>
         ) : null}
       </Body>
-      <Foot>
-        <div class="pw-line">
-          {canOpenExchange(x) ? (
-            <button class="pw-btn is-primary" onClick={() => p.goto(x.session)}>
-              Open session
-            </button>
-          ) : (
-            <span class="pw-mid">{`Runs on ${x.device}, with no Remote Control link to open it from here`}</span>
-          )}
-        </div>
-      </Foot>
+      <WriteBar p={p} x={x} />
     </>
   );
 }

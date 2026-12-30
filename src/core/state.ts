@@ -1,4 +1,4 @@
-import type { Answer, Card, Claim, DeclaredRun, DeployChange, DeployRef, PrLink, Project, PwEvent } from "./types.js";
+import type { ExchangeReply, Answer, Card, Claim, DeclaredRun, DeployChange, DeployRef, PrLink, Project, PwEvent } from "./types.js";
 
 /** How many pull request and issue news events the state keeps for the recent news list. */
 const NEWS_KEPT = 300;
@@ -49,6 +49,8 @@ export interface State {
   seenPrs: Map<string, string>;
   /** answers in chat the human read (`Exchange.id`), with when */
   readExchanges: Map<string, string>;
+  /** what the human wrote to sessions from parawatch, by the exchange it begins */
+  replies: Map<string, ExchangeReply>;
   /** GitHub notifications the human marked read, by thread key, with when */
   readThreads: Map<string, string>;
   /** the latest pull request and issue news, oldest first */
@@ -91,7 +93,7 @@ export function cardFiles(c: Card): string[] {
 
 /** Rebuild current state from the event log. `map` makes other machines' paths local. */
 export function fold(events: PwEvent[], map?: PathMap): State {
-  const s: State = { projects: new Map(), langs: new Map(), cards: new Map(), runs: new Map(), claims: [], hidden: new Map(), prLinks: new Map(), unlinked: new Set(), aside: new Map(), ignoredPrs: new Map(), seenPrs: new Map(), readExchanges: new Map(), readThreads: new Map(), news: [], deploys: new Map(), lastSeq: 0 };
+  const s: State = { projects: new Map(), langs: new Map(), cards: new Map(), runs: new Map(), claims: [], hidden: new Map(), prLinks: new Map(), unlinked: new Set(), aside: new Map(), ignoredPrs: new Map(), seenPrs: new Map(), readExchanges: new Map(), replies: new Map(), readThreads: new Map(), news: [], deploys: new Map(), lastSeq: 0 };
   for (const ev of events) {
     s.lastSeq = Math.max(s.lastSeq, ev.seq);
     switch (ev.type) {
@@ -240,6 +242,16 @@ export function fold(events: PwEvent[], map?: PathMap): State {
       case "exchange.read":
         s.readExchanges.set(ev.exchange, ev.ts);
         break;
+      case "exchange.reply":
+        s.replies.set(ev.reply.id, { ...ev.reply });
+        // who goes on from an answer has read it
+        s.readExchanges.set(ev.reply.about.id, ev.ts);
+        break;
+      case "exchange.given": {
+        const r = s.replies.get(ev.exchange);
+        if (r) r.given ??= ev.ts;
+        break;
+      }
       case "inbox.read":
         s.readThreads.set(ev.thread, ev.ts);
         break;
