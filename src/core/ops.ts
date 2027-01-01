@@ -2,7 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { UserError } from "./errors.js";
 import { buildMedia, parseAttach, type AttachSpec, type MediaFlags } from "./media.js";
-import { advance, appendEvent, appendLocked, attachmentsDir, deviceName, eventsDir, homeDir, isAfter, readCursor, readerStamp, readEvents, sharedDir, withLock, writeCursor, type Position } from "./store.js";
+import { advance, appendEvent, appendLocked, attachmentsDir, deviceName, eventsDir, homeDir, isAfter, LOCK_TRY_MS, LockBusyError, readCursor, readerStamp, readEvents, sharedDir, withLock, writeCursor, type Position } from "./store.js";
 import { archivedSessions } from "./desktop.js";
 import { allAnswers, findId, fold, nextId, sessionTitle, type State } from "./state.js";
 import { collectRuns } from "./runs.js";
@@ -611,10 +611,14 @@ export function replyToExchange(x: Exchange, text: string, attach?: string[]): s
   return reply.id;
 }
 
-/** Write down that a session got what the human wrote to it from parawatch, so its answer is known when it comes. */
+/**
+ * Write down that a session got what the human wrote to it from parawatch, so its answer is known
+ * when it comes. The caller holds the lock, and moves the cursor after this: if the line cannot be
+ * written, the items stay in the inbox.
+ */
 export function gaveReplies(items: InboxItem[]): void {
   const ids = items.flatMap((i) => (i.kind === "reply" && i.reply ? [i.reply.id] : []));
-  if (ids.length) withLock(() => appendLocked(() => ids.map((id) => ({ type: "exchange.given" as const, exchange: id }))));
+  if (ids.length) appendLocked(() => ids.map((id) => ({ type: "exchange.given" as const, exchange: id })));
 }
 
 /** Something another tool saw on a PR (a merge bot, a ticket system), recorded like GitHub's own. */
@@ -1136,15 +1140,16 @@ export function readInbox(consumer: string, filter: InboxFilter, move: boolean, 
     const pos = readCursor(consumer);
     const items = inboxFrom(readEvents(), pos, filter);
     if (waking && !wakes(items)) return [];
-    if (take && items.length) writeCursor(consumer, advance(pos, items));
+    if (take && items.length) {
+      gaveReplies(items);
+      writeCursor(consumer, advance(pos, items));
+    }
     return items;
   };
   const items = read(false);
   // two waits of one session (its own and the one its Stop hook keeps) take each item once
   if (!move || !items.length) return items;
-  const taken = withLock(() => read(true));
-  gaveReplies(taken);
-  return taken;
+  return withLock(() => read(true), waking ? LOCK_TRY_MS : undefined);
 }
 
 /**
@@ -1191,8 +1196,8 @@ export async function waitInbox(
           read = { stamp, at: performance.now() };
         }
       } catch (err) {
-        // a file busy for a moment is read again on the next poll; a wait must not end without an answer
-        if (!["EPERM", "EBUSY", "EACCES"].includes((err as NodeJS.ErrnoException).code ?? "")) throw err;
+        // a lock or a file busy for a moment is tried again on the next poll; a wait must not end without an answer
+        if (!(err instanceof LockBusyError) && !["EPERM", "EBUSY", "EACCES"].includes((err as NodeJS.ErrnoException).code ?? "")) throw err;
       }
       if (items.length) return items;
       const left = deadline - Date.now();

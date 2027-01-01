@@ -10,7 +10,7 @@ import type { Run } from "../src/core/types.js";
 import { attribute } from "../src/core/runs.js";
 import { past, snapshot } from "../src/core/snapshot.js";
 import { fold } from "../src/core/state.js";
-import { eventsPath, readEvents } from "../src/core/store.js";
+import { eventsPath, homeDir, readEvents } from "../src/core/store.js";
 import { parsePrRef } from "../src/core/github.js";
 import { freshHome } from "./helpers.js";
 
@@ -133,6 +133,22 @@ describe("inbox", () => {
     ask();
     expect(await waitInbox("demo", { project: "demo" }, 200, 50)).toEqual([]);
   });
+
+  it("wait goes on while other processes keep the lock, and has the answer once it is free", async () => {
+    ask();
+    answerCard("c1", { choice: 2 });
+    const lock = path.join(homeDir(), "lock");
+    fs.writeFileSync(lock, "1");
+    let freed = false;
+    setTimeout(() => {
+      freed = true;
+      fs.rmSync(lock);
+    }, 1200);
+    const items = await waitInbox("demo", { project: "demo" }, 15_000, 50);
+    expect(freed).toBe(true);
+    expect(items).toMatchObject([{ kind: "answer", choice: 2 }]);
+    expect(readInbox("demo", { project: "demo" }, false)).toHaveLength(0);
+  }, 20_000);
 
   it("an answer given before the wait starts is not lost", async () => {
     ask();

@@ -140,10 +140,12 @@ export function hookContext(input: { session_id?: string; cwd?: string }, projec
   const items = withLock(() => {
     const evs = readEvents();
     const { pos, items } = read(evs, readState(evs));
-    if (items.length) writeCursor(consumer, advance(pos, items));
+    if (items.length) {
+      gaveReplies(items);
+      writeCursor(consumer, advance(pos, items));
+    }
     return items;
   });
-  gaveReplies(items);
   return items.length ? newsText(items, "pending", readState(), name) : undefined;
 }
 
