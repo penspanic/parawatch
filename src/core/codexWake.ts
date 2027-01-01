@@ -24,6 +24,7 @@ import { inboxLines, itemProject } from "./format.js";
 import { langOf, words } from "./lang.js";
 import { endedSessions, gaveReplies, inboxScope, listeners, sameSession, sessionConsumer, takeInbox, type InboxItem } from "./ops.js";
 import type { State } from "./state.js";
+import { whenUnlocked } from "./store.js";
 import type { Listener } from "./types.js";
 
 /** What the holder calls itself in a card's delivery line. */
@@ -118,7 +119,8 @@ export class CodexWaker {
           .queue(k.session, wakeMessage(items, state, k.project))
           .then(() => {
             this.failedAt.delete(k.session);
-            gaveReplies(items);
+            // it has them now: a failure here must not put them back and pass them on twice
+            if (items.some((i) => i.kind === "reply")) void whenUnlocked(() => gaveReplies(items)).catch((err: unknown) => this.log(`could not write down what Codex session ${k.session.slice(0, 8)} got: ${err instanceof Error ? err.message : String(err)}`));
             this.log(`passed ${items.length} item(s) to Codex session ${k.session.slice(0, 8)}`);
           })
           .catch((err: unknown) => {

@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Fixed: `parawatch wait`, and the `Stop` hook that waits for a session, no longer end with "could not take the lock" when the machine is very busy. They try again until they can take the answer. The same failure could also lose what you wrote in Replies on its way to a session, or give it to a Codex session twice.
+
 ## 0.4.11 (2027-01-01)
 
 - Go on from an answer in Replies: write under it, and the words go to its session together with what they are about (what you had said, the answer, the last report since), so the agent need not look for it. A session that is idle or working gets them at once or when its turn ends; for one that is not listening, a closed one for example, the page says so before you send. What comes back is in Replies like any other answer. From the phone too, in words only.

@@ -3,7 +3,8 @@ import fs from "node:fs";
 import path from "node:path";
 import { beforeEach, describe, expect, it } from "vitest";
 import { CODEX_APP, CodexWaker, codexLogs, codexThread, knownSessions, lastTurnRunning, wakeMessage, type WakeDeps } from "../src/core/codexWake.js";
-import { answerCard, claimSession, closeCard, holdListeners, inboxScope, listeners, listenersFor, openCard, readInbox, readState, releaseListeners, setProjectLang, startListening } from "../src/core/ops.js";
+import { answerCard, claimSession, closeCard, holdListeners, inboxScope, listeners, listenersFor, openCard, readInbox, readState, releaseListeners, replyToExchange, setProjectLang, startListening } from "../src/core/ops.js";
+import { homeDir, readEvents } from "../src/core/store.js";
 import { freshHome } from "./helpers.js";
 
 const S1 = "019a1f21-4a1e-7f83-ae21-db528da29fd7";
@@ -59,6 +60,22 @@ describe("waking Codex app sessions", () => {
     await waker.tick(readState()).sent;
     expect(sent).toHaveLength(1);
   });
+
+  it("passes what the human wrote in Replies once, also when the lock is taken just then", async () => {
+    const at = new Date().toISOString();
+    replyToExchange({ id: `${S1}@${at}`, session: S1, runtime: "codex", at, said: "Why is it slow?", answer: "It reads every file twice.", answeredAt: at }, "And on the phone?");
+    const { deps, sent } = fakeCodex([S1]);
+    const waker = new CodexWaker(deps);
+    const lock = path.join(homeDir(), "lock");
+    fs.writeFileSync(lock, "1");
+    await waker.tick(readState()).sent;
+    await waker.tick(readState()).sent;
+    expect(sent).toHaveLength(1);
+    const given = () => readEvents().filter((e) => e.type === "exchange.given").length;
+    expect(given()).toBe(0);
+    fs.rmSync(lock);
+    await expect.poll(given, { timeout: 8000 }).toBe(1);
+  }, 20_000);
 
   it("leaves a thread the Codex app has not loaded to its next turn", async () => {
     claimSession({ session: S1, project: "demo", title: "Codex worker" });

@@ -45,7 +45,7 @@ import { LANGS, langOf } from "../core/lang.js";
 import { recordPrompt, type PromptHookInput } from "../core/prompts.js";
 import { callingSubagent } from "../adapters/claudeCode.js";
 import { digest, digestText, localDate } from "../core/digest.js";
-import { everywhere, readConfig, readEvents, sharedDir, withLock, writeConfig } from "../core/store.js";
+import { everywhere, readConfig, readEvents, sharedDir, whenUnlocked, writeConfig } from "../core/store.js";
 import { followEvents } from "../core/follow.js";
 import { adapterNames, namedPaths, namedRoots, setRoot, setupSync, syncAdapter, syncStatus, touchDevice } from "../core/sync.js";
 import { syncText } from "../core/format.js";
@@ -1167,11 +1167,11 @@ async function rewake(session: string, chat: () => string | "later" | undefined)
   const gone = () => processGone() || endedSessions(readState())(session);
   const stop =
     sessionSeen(session, events) && !gone()
-      ? withLock(() => {
+      ? await whenUnlocked(() => {
           if (listeners().some((l) => l.via === REWAKE && sameSession(l.session, session))) return undefined;
           const { consumer, filter } = inboxScope({}, session);
           return { consumer, filter, end: startListening({ consumer, project: filter.project, session, scope: "session", via: REWAKE }) };
-        })
+        }, processGone)
       : undefined;
   if (!stop) {
     while (left === "later") {

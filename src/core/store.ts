@@ -152,16 +152,22 @@ function ensureDir(dir: string): void {
 
 const LOCK_STALE_MS = 30_000;
 const LOCK_WAIT_MS = 10_000;
+/** How long one try takes for a caller that tries again by itself. */
+export const LOCK_TRY_MS = 1000;
 
 function sleepSync(ms: number): void {
   Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
 }
 
+/** Other processes kept the lock for as long as this one waited for it. Nothing was done; trying again is safe. */
+export class LockBusyError extends Error {}
+
 /**
  * Run fn while holding an exclusive lock file. Several agents on this machine may write at once.
  * The lock is local: each machine only ever writes its own log, so machines never share one.
+ * Throws LockBusyError when the lock did not come free within `waitMs`.
  */
-export function withLock<T>(fn: () => T): T {
+export function withLock<T>(fn: () => T, waitMs = LOCK_WAIT_MS): T {
   ensureDir(homeDir());
   const lock = path.join(homeDir(), "lock");
   const started = Date.now();
@@ -181,8 +187,8 @@ export function withLock<T>(fn: () => T): T {
       } catch {
         continue; // lock vanished between open and stat
       }
-      if (Date.now() - started > LOCK_WAIT_MS) {
-        throw new Error(`parawatch: could not take the lock at ${lock}`);
+      if (Date.now() - started > waitMs) {
+        throw new LockBusyError(`parawatch: could not take the lock at ${lock}`);
       }
       sleepSync(15);
     }
@@ -193,6 +199,22 @@ export function withLock<T>(fn: () => T): T {
     fs.closeSync(fd);
     fs.rmSync(lock, { force: true });
   }
+}
+
+/**
+ * `withLock` for what goes on for hours and must not end because the machine was busy for a moment.
+ * It tries until the lock comes free, or `stop` says it is no longer needed (then undefined).
+ */
+export async function whenUnlocked<T>(fn: () => T, stop: () => boolean = () => false): Promise<T | undefined> {
+  while (!stop()) {
+    try {
+      return withLock(fn, LOCK_TRY_MS);
+    } catch (err) {
+      if (!(err instanceof LockBusyError)) throw err;
+      await new Promise((r) => setTimeout(r, LOCK_TRY_MS));
+    }
+  }
+  return undefined;
 }
 
 // ------------------------------------------------------------------ reading
