@@ -8,6 +8,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { UserError } from "./errors.js";
+import { beforeAfter, isBeforeAfter, saysJoined } from "./lang.js";
 import type { CardMedia } from "./types.js";
 
 export const IMAGE_FILE = /\.(png|jpe?g|gif|webp|bmp|svg|avif|heic)$/i;
@@ -38,16 +39,97 @@ function looksLikePath(s: string): boolean {
  * file even when it holds a `=`, and the split is at the first `=` whose right side is a path.
  */
 export function parseAttach(spec: string): AttachSpec {
+  const { name, file } = namedFile(spec);
+  return name ? { file, caption: name.slice(0, MAX_CAPTION) } : { file };
+}
+
+function namedFile(spec: string): { name?: string; file: string } {
   const s = spec.trim();
   if (!s.includes("=") || fs.existsSync(s)) return { file: s };
   let at = s.indexOf("=");
   while (at > 0) {
-    const caption = s.slice(0, at).trim();
+    const name = s.slice(0, at).trim();
     const file = s.slice(at + 1).trim();
-    if (caption && file && looksLikePath(file)) return { file, caption: caption.slice(0, MAX_CAPTION) };
+    if (name && file && looksLikePath(file)) return { name, file };
     at = s.indexOf("=", at + 1);
   }
   return { file: s };
+}
+
+/** What an agent gives of a card's pictures: files, and what each is. */
+export interface MediaInput extends MediaFlags {
+  attach?: string[];
+  /** choices, each optionally `choice=file` */
+  options?: string[];
+  /** `--before` and `--after`: files, each optionally `caption=file`, in pairs */
+  before?: string[];
+  after?: string[];
+}
+
+const isShown = (f: string) => IMAGE_FILE.test(f) || VIDEO_FILE.test(f) || SOUND_FILE.test(f);
+/** so that what stands after a `=` is read as a path */
+const full = (f: string) => (looksLikePath(f) ? f : path.resolve(f));
+const given = (xs: string[] | undefined) => (xs ?? []).filter((x) => x.trim());
+
+/**
+ * Takes the files out of `--before`, `--after` and the choices, and says with the attachments what
+ * they gave: which files are one comparison, and which choice a picture belongs to. What is said
+ * where a file is given gets said; a second flag that points back at it is what agents leave out.
+ * `text`: the card's title, for the language of the names a before and an after get.
+ */
+export function gatherMedia<T extends MediaInput>(input: T, text: string): Omit<T, "before" | "after"> {
+  const { before, after, ...rest } = input;
+  const files: string[] = [];
+  const compare: string[] = [];
+  const optionAttach: string[] = [];
+  const own = given(input.attach);
+  // places (`--compare 1,2`) count the files given with --attach, so those stay first then
+  const from = input.compare || input.optionAttach ? own.length : 0;
+
+  const options = input.options?.map((o, n, all) => {
+    const { name, file } = namedFile(o);
+    if (!name || !isShown(file)) return o;
+    files.push(`${name.slice(0, MAX_CAPTION)}=${file}`);
+    // an empty choice is dropped when the card opens and takes no number
+    optionAttach.push(`${given(all.slice(0, n + 1)).length}=${from + files.length}`);
+    return name;
+  });
+
+  const b = given(before);
+  const a = given(after);
+  if (b.length !== a.length) throw new UserError(`--before and --after go in pairs: ${b.length} before, ${a.length} after`);
+  const [was, is] = beforeAfter(text);
+  b.forEach((spec, i) => {
+    const x = namedFile(spec);
+    const y = namedFile(a[i]!);
+    // one name for both, or for one of them, says what the pair shows
+    const shared = x.name === y.name || !x.name || !y.name ? (x.name ?? y.name) : undefined;
+    const names = shared ? [`${shared}: ${was}`, `${shared}: ${is}`] : [x.name ?? was, y.name ?? is];
+    files.push(`${names[0]}=${full(x.file)}`, `${names[1]}=${full(y.file)}`);
+    compare.push(`${from + files.length - 1},${from + files.length}`);
+  });
+
+  const names = own.map((x) => parseAttach(x).caption ?? "");
+  if (own.length === 2 && !input.compare && !input.grid && isBeforeAfter(names[0]!, names[1]!)) {
+    const first = from ? 0 : files.length;
+    compare.push(`${first + 1},${first + 2}`);
+  }
+
+  for (const x of own.map(parseAttach))
+    if (x.caption && (IMAGE_FILE.test(x.file) || VIDEO_FILE.test(x.file)) && saysJoined(x.caption))
+      throw new UserError(
+        `"${x.caption}" is one picture with a before and an after in it. Give them as two files, and the human flips between them in one place or sees them side by side:\n` +
+          `  --before /abs/before.png --after /abs/after.png\n` +
+          `Use the two captures it was joined from, or cut it into two files of one size. If it is not such a pair (a chart, say), write a caption that says what it shows.`,
+      );
+
+  return {
+    ...rest,
+    options,
+    attach: files.length ? (from ? [...own, ...files] : [...files, ...own]) : input.attach,
+    compare: compare.length ? [...(input.compare ?? []), ...compare] : input.compare,
+    optionAttach: optionAttach.length ? [...(input.optionAttach ?? []), ...optionAttach] : input.optionAttach,
+  };
 }
 
 export interface MediaFlags {
@@ -133,8 +215,7 @@ export function hasMedia(media: CardMedia | undefined): media is CardMedia {
  * What an agent should hear after opening or editing a card, so the human can tell the pictures
  * apart without reading the body: printed on stderr, never blocking.
  */
-export function mediaHints(card: { id: string; attach?: string[]; options?: string[]; media?: CardMedia }): string[] {
-  const isShown = (f: string) => IMAGE_FILE.test(f) || VIDEO_FILE.test(f) || SOUND_FILE.test(f);
+export function mediaHints(card: { id: string; attach?: string[]; media?: CardMedia }): string[] {
   const shown = (card.attach ?? []).filter(isShown);
   const out: string[] = [];
   if (shown.length < 2) return out;
@@ -145,9 +226,6 @@ export function mediaHints(card: { id: string; attach?: string[]; options?: stri
       `hint: ${missing} of ${shown.length} pictures, videos and sounds have no caption. Name each one where it shows: ` +
         `parawatch edit ${card.id} --attach "Now=/abs/now.png" --attach "Ring only=/abs/ring.png" (see parawatch guide attachments)`,
     );
-  }
-  if (card.options?.length && !card.media?.options?.some((o) => o) && shown.length >= card.options.length) {
-    out.push(`hint: if each choice has its own picture or sound, tie them together so it is seen which is whose: --option-attach "1=Now" --option-attach "2=Ring only"`);
   }
   return out;
 }

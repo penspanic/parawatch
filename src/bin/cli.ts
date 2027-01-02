@@ -124,6 +124,8 @@ function cardCommand(kind: Card["kind"], name: string, summary: string) {
     .requiredOption("-p, --project <name>", "project this card belongs to")
     .option("-t, --task <task>", "task within the project")
     .option("-b, --body <text>", "two or three lines of context")
+    .option("--before <[caption=]file>", "the picture, video or sound from before a change; with --after, the human flips between the two in one place (repeatable, in pairs)", collect)
+    .option("--after <[caption=]file>", "the one from after the change", collect)
     .option("--attach <[caption=]file>", "image, video, sound or file to look at or listen to, with a short caption shown on it (repeatable)", collect)
     .option("--compare <attachments>", "show these attachments as one comparison the human flips between, by caption, file name or place: \"Before,After\" (repeatable)", collect)
     .option("--grid <columns>", "lay the attachments out in this many columns of one size", int)
@@ -140,6 +142,8 @@ function common(o: Record<string, string | string[] | undefined>) {
     task: o.task as string | undefined,
     body: o.body as string | undefined,
     attach: o.attach as string[] | undefined,
+    before: o.before as string[] | undefined,
+    after: o.after as string[] | undefined,
     compare: o.compare as string[] | undefined,
     optionAttach: o.optionAttach as string[] | undefined,
     grid: o.grid as unknown as number | undefined,
@@ -158,7 +162,7 @@ function finishCard(input: CardInput, json?: boolean) {
 }
 
 cardCommand("decide", "ask", "ask the human to decide, or to approve a prepared action")
-  .option("-o, --option <text>", "a choice (repeatable)", collect)
+  .option("-o, --option <text[=file]>", "a choice; with its own picture, video or sound: \"Blue=/abs/blue.png\" (repeatable)", collect)
   .option("-r, --recommend <n>", "the recommended choice, 1-based", int)
   .option("--action <text>", "the exact command or step that runs on yes (options default to Do it / Don't)")
   .option("--preview <file>", "a file with the text the action sends or changes (a message, a diff)")
@@ -203,6 +207,8 @@ program
   .option("--since <date>", "when the matter first came up (YYYY-MM-DD)")
   .option("--action <text>", "the exact command or step that runs on yes (only before anyone answered)")
   .option("--preview <file>", "a file with the text the action sends; its text is read again (only before anyone answered)")
+  .option("--before <[caption=]file>", "new attachments: the picture, video or sound from before a change; with --after, the human flips between the two in one place (repeatable, in pairs)", collect)
+  .option("--after <[caption=]file>", "the one from after the change", collect)
   .option("--attach <[caption=]file>", "replace the attachments with these, captions included (repeatable; only before anyone answered)", collect)
   .option("--no-attach", "remove the attachments (only before anyone answered)")
   .option("--compare <attachments>", "show these attachments as one comparison (repeatable; replaces the comparisons)", collect)
@@ -221,6 +227,8 @@ program
       action: o.action,
       preview: o.preview,
       attach: o.attach === false ? [] : o.attach,
+      before: o.before,
+      after: o.after,
       compare: o.compare,
       optionAttach: o.optionAttach,
       grid: o.grid,
@@ -304,8 +312,10 @@ program
   .description("put an answered card back in front of the human, with what is new; whatever is not given stays as it was")
   .option("--title <title>", "a new question, when it changed")
   .option("-b, --body <text>", "new context instead of the old")
-  .option("-o, --option <text>", "a choice, instead of the old ones (repeatable)", collect)
+  .option("-o, --option <text[=file]>", "a choice, instead of the old ones; with its own picture: \"Blue=/abs/blue.png\" (repeatable)", collect)
   .option("-r, --recommend <n>", "the recommended choice, 1-based", int)
+  .option("--before <[caption=]file>", "the picture, video or sound from before a change; with --after, the human flips between the two in one place (repeatable, in pairs)", collect)
+  .option("--after <[caption=]file>", "the one from after the change", collect)
   .option("--attach <[caption=]file>", "what to look at now, instead of the old attachments (repeatable)", collect)
   .option("--compare <attachments>", "show these attachments as one comparison the human flips between, by caption, file name or place (repeatable)", collect)
   .option("--option-attach <choice=attachments>", "show attachments beside a choice: \"2=After\" (repeatable)", collect)
@@ -319,7 +329,7 @@ program
     const card = againCard(
       id,
       news,
-      { title: o.title, body: o.body, options: o.option, recommend: o.recommend, attach: o.attach, compare: o.compare, optionAttach: o.optionAttach, grid: o.grid, open: o.open, look: o.look, action: o.action, preview: o.preview },
+      { title: o.title, body: o.body, options: o.option, recommend: o.recommend, attach: o.attach, before: o.before, after: o.after, compare: o.compare, optionAttach: o.optionAttach, grid: o.grid, open: o.open, look: o.look, action: o.action, preview: o.preview },
       currentSession(),
     );
     notify(card, news.trim());
@@ -1281,15 +1291,12 @@ const CHAT_POLL_MS = 10_000;
  */
 const EXAMPLES: Record<string, string[]> = {
   ask: [
-    `parawatch ask -p game "Ship the top-box ending?" -o "Side tank" -o "Top box" -r 2 -b "The ending decides what the player sees last." \\`,
-    `  --attach "Side tank=/abs/side.png" --attach "Top box=/abs/top.png" --option-attach "1=Side tank" --option-attach "2=Top box"`,
-    `parawatch ask -p game "Switch the halo to the outline?" -o "Outline" -o "Keep it" \\`,
-    `  --attach "Now=/abs/now.png" --attach "Outline=/abs/outline.png" --compare "Now,Outline"`,
+    `parawatch ask -p game "Ship the top-box ending?" -o "Side tank=/abs/side.png" -o "Top box=/abs/top.png" -r 2 -b "The ending decides what the player sees last."`,
+    `parawatch ask -p game "Switch the halo to the outline?" -o "Outline" -o "Keep it" --before /abs/now.png --after /abs/outline.png`,
     `parawatch ask -p api "Merge #88 now?" --action "gh pr merge 88 --squash" --preview /abs/pr88-notes.md`,
   ],
   try: [
-    `parawatch try -p game "Does the glass read as glass?" --open /Applications/Game.app -l "the tank walls at the top right" \\`,
-    `  --attach "Full=/abs/full.mp4" --attach "Empty=/abs/empty.mp4" --compare "Full,Empty"`,
+    `parawatch try -p game "Does the glass read as glass?" --open /Applications/Game.app -l "the tank walls at the top right" --before /abs/before.mp4 --after /abs/after.mp4`,
     `parawatch try -p game "Three bottles after the fix" --grid 3 \\`,
     `  --attach "Candy jar=/abs/a.png" --attach "Piggy bank=/abs/b.png" --attach "Perfume=/abs/c.png"`,
   ],
@@ -1297,7 +1304,7 @@ const EXAMPLES: Record<string, string[]> = {
     `parawatch again c12 "The ears are gone and the pose is final" --attach "Front=/abs/front.png" --attach "Far=/abs/far.png" -o "Use it" -o "Not yet"`,
     `parawatch again c12 "Only 1.3 configs that use the old flag stop loading"   # the reply to a question: the choices stay`,
   ],
-  edit: [`parawatch edit c12 --attach "Now=/abs/now.png" --attach "After=/abs/after.png" --compare "Now,After"`, `parawatch edit c12 --grid 2`],
+  edit: [`parawatch edit c12 --before /abs/before.png --after /abs/after.png`, `parawatch edit c12 --grid 2`],
   claim: [
     `parawatch claim -p api -t ABC-123 --title "Fix login on Safari"`,
     `parawatch claim -p game --role lead --title "Game Director"`,
@@ -1311,8 +1318,8 @@ const EXAMPLES: Record<string, string[]> = {
 
 /** Notes under the examples: what the help alone does not say. */
 const NOTES: Record<string, string> = {
-  ask: "Caption every picture (caption=file) instead of pointing at pictures by their place in the body. More: parawatch guide attachments",
-  try: "Caption every picture (caption=file) instead of pointing at pictures by their place in the body. More: parawatch guide attachments",
+  ask: "A before and an after are two files (--before, --after), never one joined picture. A choice takes its own picture (-o \"Blue=/abs/blue.png\"). Every other picture gets a caption (caption=file). More: parawatch guide attachments",
+  try: "A before and an after are two files (--before, --after), never one joined picture. A choice takes its own picture (-o \"Blue=/abs/blue.png\"). Every other picture gets a caption (caption=file). More: parawatch guide attachments",
   claim: "A worker a lead started needs only claim, pr link and claim --done. More: parawatch guide",
   "app update": "Run it yourself when doctor says the app is older; do not ask the human to press the button. The app restarts (about half a minute with no window) and then updates the command line.",
   run: "Prefer run watch: one call that starts, keeps alive and ends the run with the command. More: parawatch guide runs",
