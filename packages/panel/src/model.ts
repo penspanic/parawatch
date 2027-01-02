@@ -7,10 +7,10 @@ import { clean } from "./tree";
 import type { Card, Exchange, IssueView, Listener, NewsItem, PrView, Run, Snapshot } from "./types";
 
 /** The lists of every project, and `project`: everything of the one picked. */
-export type View = "you" | "todo" | "running" | "waiting" | "done" | "replies" | "past" | "project";
+export type View = "you" | "todo" | "running" | "waiting" | "done" | "replies" | "past" | "project" | "machines";
 /** The lists of what is going on now. `past` is the one the human looks things up in. */
 export const VIEWS: Listed[] = ["you", "todo", "running", "waiting", "done", "replies"];
-export type Listed = Exclude<View, "project">;
+export type Listed = Exclude<View, "project" | "machines">;
 export const VIEW_WORD: Record<Listed, string> = { you: "For you", todo: "To do", running: "Running", waiting: "Waiting on others", done: "Done today", replies: "Replies", past: "Past cards" };
 export type Tone = "you" | "go" | "bad" | "wait" | "rest";
 

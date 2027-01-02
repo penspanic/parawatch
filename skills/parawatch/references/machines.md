@@ -7,3 +7,7 @@ When `parawatch sync` shows other machines, the human may answer from any of the
 ## Keeping parawatch up to date
 
 When `parawatch doctor` or `status` says the desktop app is older, run `parawatch app update` yourself on that machine; do not ask the human to press Restart to Update. The app restarts (about half a minute with no window) and then brings the command line to its version. The command ends when the new version runs.
+
+## What runs on each machine
+
+`parawatch machine` shows how busy every machine is, what runs there, what waits and why. Look there before you start something heavy. The human can have a queue or a job script of yours shown: `parawatch machine report <name> "<title>" "<command>"`, where the command prints `{ "state": "on" | "paused", "note", "jobs": [{ "title", "state": "working" | "waiting" | "done" | "failed" | "stopped", "why", "who", "with", "progress", "queuedAt", "startedAt", "endedAt", "eta", "note", "url", "id" }] }`. Every field and the rest is in `docs/machines.md` of the parawatch repository. Set up buttons (`parawatch machine action`) only when the human asked for them, and never run `parawatch machine do` yourself: a button is the human's.

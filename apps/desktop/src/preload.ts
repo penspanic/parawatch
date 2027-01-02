@@ -31,6 +31,7 @@ const api = {
   onUpdate: (fn: Listener<UpdateState>) => on("pw:update", fn),
   answer: (card: string, reply: unknown) => ipcRenderer.invoke("pw:answer", card, reply),
   goto: (target: string) => ipcRenderer.invoke("pw:goto", target),
+  machineDo: (machine: string, label: string) => ipcRenderer.invoke("pw:machine-do", machine, label) as Promise<string>,
   hideRun: (id: string) => ipcRenderer.invoke("pw:hide-run", id),
   issueAside: (key: string, aside: boolean) => ipcRenderer.invoke("pw:issue-aside", key, aside),
   ignorePr: (key: string, ignore: boolean) => ipcRenderer.invoke("pw:pr-ignore", key, ignore),

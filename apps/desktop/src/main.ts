@@ -8,6 +8,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { app, autoUpdater as squirrel, BrowserWindow, clipboard, ClipboardItem, dialog, ipcMain, Menu, nativeImage, nativeTheme, Notification, protocol, shell, systemPreferences, Tray, powerMonitor } from "electron";
 import { readClient, recordClient, versionSkew } from "../../../src/core/clients.js";
+import { doAction, MachineWatch } from "../../../src/core/ownMachines.js";
 import { answerCard, dismissCard, endedSessions, hideRun, holdListeners, makeLead, readState, releaseListeners, ignorePr, markExchangesRead, markPrsSeen, replyToExchange, setIssueAside, UserError } from "../../../src/core/ops.js";
 import { CodexWaker, thisMachine } from "../../../src/core/codexWake.js";
 import { cardContextLine, inAppUrl, resolveGoto } from "../../../src/core/desktop.js";
@@ -161,6 +162,7 @@ const RELOAD_EVERY_MS = 15_000;
 const turns = new Set<string>();
 let stuckPrimed = false;
 let githubTimer: NodeJS.Timeout | undefined;
+let machineTimer: NodeJS.Timeout | undefined;
 
 // ------------------------------------------------------------------ data
 
@@ -274,6 +276,19 @@ function watchGithub(): void {
   };
   void tick();
   githubTimer = setInterval(() => void tick(), 60_000);
+}
+
+/** Read how busy this machine and the ones set up here are, and what runs on them. */
+const machines = new MachineWatch();
+function watchMachines(): void {
+  const tick = () =>
+    void machines
+      .read()
+      // out of sight, the next refresh shows it soon enough
+      .then((any) => any && win && !win.isDestroyed() && win.isVisible() && !win.isMinimized() && refresh())
+      .catch((err: unknown) => logger.warn("reading the machines failed:", err instanceof Error ? err.message : String(err)));
+  tick();
+  machineTimer = setInterval(tick, 10_000);
 }
 
 function onEvent(ev: PwEvent): void {
@@ -988,6 +1003,16 @@ function registerIpc(): void {
     await markThreadRead(key);
     refresh();
   });
+  ipcMain.handle("pw:machine-do", async (_e, machine: string, label: string) => {
+    if (typeof machine !== "string" || typeof label !== "string") throw new UserError("Say which machine and what to do");
+    logger.info(`${label} on ${machine}, as pressed here`);
+    try {
+      return await doAction(machine, label);
+    } finally {
+      await machines.read({ force: true, only: machine }).catch(() => false);
+      refresh();
+    }
+  });
   ipcMain.handle("pw:hide-run", (_e, id: string) => {
     hideRun(id);
     refresh();
@@ -1131,6 +1156,7 @@ if (!app.requestSingleInstanceLock()) {
     chats.dispose();
     stopUpdates();
     if (githubTimer) clearInterval(githubTimer);
+    if (machineTimer) clearInterval(machineTimer);
     try {
       if (fs.readFileSync(desktopPidPath(), "utf8").trim() === String(process.pid)) fs.unlinkSync(desktopPidPath());
     } catch {
@@ -1177,6 +1203,7 @@ if (!app.requestSingleInstanceLock()) {
     look();
     stopFollowing = followEvents(onEvent);
     watchGithub();
+    watchMachines();
     hostChats();
     keepRelay();
     scheduleUpdates(settings.checkUpdates, onUpdate);

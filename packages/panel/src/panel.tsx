@@ -51,6 +51,8 @@ const LINGER_MS = 1800;
 const GONE_MS = 15_000;
 /** past cards come this many at a time */
 const PAST_PAGE = 100;
+/** a machine's button waits this long for its second press */
+const SURE_MS = 6000;
 /** a search waits this long for the next letter */
 const TYPING_MS = 150;
 
@@ -118,6 +120,11 @@ export class Panel {
   pressed?: { card: string; choice: number };
   /** deployments whose Approve or Reject was pressed once and waits for the second press */
   confirm = new Map<string, "approved" | "rejected">();
+  /** the machine last picked in the menu */
+  machine?: string;
+  /** the machine's button pressed once, waiting for the second press */
+  sure?: string;
+  private sureTimer?: ReturnType<typeof setTimeout>;
   /** the Codex run whose conversation shows, kept when a snapshot no longer lists it */
   held?: Run;
   /** closed cards as last looked up, and what for */
@@ -250,6 +257,7 @@ export class Panel {
     const s = this.snapshot;
     if (!s) return [];
     if (view === "project") return this.projectItems();
+    if (view === "machines") return [];
     const all =
       view === "you"
         ? allNeeds(s).map((n) => needItem(n, this.nameOf))
@@ -467,6 +475,42 @@ export class Panel {
     this.toInbox("todo");
   }
 
+  /** Show the machines, with `name` in view. */
+  openMachines(name?: string): void {
+    if (this.layout === "board") this.toInbox("machines");
+    else this.setView("machines");
+    this.machine = name;
+    this.draw();
+    if (name) this.root.querySelector(`[data-machine-row="${name}"]`)?.scrollIntoView?.({ block: "start" });
+  }
+
+  /** Do what a machine's button says, on its second press. */
+  async machineDo(machine: string, label: string): Promise<void> {
+    const key = `machine:${machine}:${label}`;
+    if (this.busy.has(key)) return;
+    if (this.sure !== key) {
+      this.sure = key;
+      if (this.sureTimer) clearTimeout(this.sureTimer);
+      this.sureTimer = setTimeout(() => {
+        this.sure = undefined;
+        this.draw();
+      }, SURE_MS);
+      return this.draw();
+    }
+    this.sure = undefined;
+    this.busy.add(key);
+    this.draw();
+    try {
+      const out = await this.backend.machineDo!(machine, label);
+      this.host.notice(out.trim().split("\n").pop()?.slice(0, 200) || `${label}: done on ${machine}`);
+    } catch (err) {
+      this.host.notice(said(err));
+    } finally {
+      this.busy.delete(key);
+      this.draw();
+    }
+  }
+
   private toInbox(view: View, project?: string): void {
     morph(this.root, () => {
       this.layout = "inbox";
@@ -662,8 +706,9 @@ export class Panel {
     if (!next) return;
     next.focus();
     next.scrollIntoView?.({ block: "nearest" });
-    const { view, project } = next.dataset;
-    if (project !== undefined) this.openProject(project);
+    const { view, project, machine } = next.dataset;
+    if (machine !== undefined) this.openMachines(machine);
+    else if (project !== undefined) this.openProject(project);
     else if (view) this.setView(view as View);
   }
 

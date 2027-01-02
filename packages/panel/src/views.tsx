@@ -4,6 +4,7 @@ import { useEffect, useLayoutEffect, useRef } from "preact/hooks";
 import { projectOf } from "../../../src/core/needs.js";
 import { Age, Bars, Count, Icon, lateBy, SiteIcon } from "./bits";
 import { Detail } from "./detail";
+import { Machines, MachineNav } from "./machines";
 import { type BoardLine, boardLines, doneItems, inProject, isLive, isStopped, type Item, type Listed, NONE, runningRoots, stretches, type View, VIEW_WORD, VIEWS } from "./model";
 import { still } from "./motion";
 import type { Layout, Panel } from "./panel";
@@ -26,6 +27,16 @@ export function App({ p }: { p: Panel }): JSX.Element {
     );
   if (p.layout === "board") return <Board p={p} />;
   if (p.size === "narrow") return <Narrow p={p} />;
+  if (p.view === "machines")
+    return (
+      <div class="pw-frame is-inbox is-clear">
+        <Side p={p} />
+        <main class="pw-main">
+          <Trouble p={p} />
+          <Machines p={p} />
+        </main>
+      </div>
+    );
   // nothing to list and nothing to read: the lanes take the whole window
   const clear = p.view === "you" && !p.sel && !p.items("you").length;
   if (clear)
@@ -81,6 +92,11 @@ function Tools({ p }: { p: Panel }): JSX.Element {
   }, [p.headVersion]);
   return (
     <div class="pw-tools" data-morph="tools">
+      {p.snapshot?.machines && (p.size === "narrow" || p.layout === "board") ? (
+        <button class="pw-icon-btn" aria-label="Machines" title="Machines" onClick={() => p.openMachines()}>
+          <Icon p={p} name="server" />
+        </button>
+      ) : null}
       <button class={`pw-icon-btn${p.reloading ? " is-busy" : ""}`} aria-label="Refresh" title={p.reloading ? "Reading GitHub…" : "Refresh"} onClick={() => void p.reload()}>
         <Icon p={p} name="refresh-cw" />
       </button>
@@ -157,6 +173,7 @@ function Side({ p }: { p: Panel }): JSX.Element {
         ) : null}
         {open ? quiet.map((n) => row(n, "", 0)) : null}
       </div>
+      <MachineNav p={p} />
       <Tools p={p} />
     </aside>
   );
@@ -165,7 +182,7 @@ function Side({ p }: { p: Panel }): JSX.Element {
 function ListHead({ p }: { p: Panel }): JSX.Element {
   return (
     <div class="pw-top pw-listhead">
-      <h2 class="pw-one">{p.view === "project" ? p.project : VIEW_WORD[p.view]}</h2>
+      <h2 class="pw-one">{p.view === "project" ? p.project : VIEW_WORD[p.view as Listed]}</h2>
       {p.view === "replies" && p.backend.exchangesRead && p.items().some((i) => i.fresh) ? (
         <button class="pw-readall" onClick={() => p.readAll()}>
           Mark all read
@@ -381,7 +398,7 @@ function Nothing({ p, view }: { p: Panel; view: View }): JSX.Element {
     );
   return (
     <div class="pw-nothing">
-      <p>{view === "project" ? `Nothing goes on in ${p.project}` : view === "past" && p.pastProject ? `${EMPTY.past} in ${p.pastProject}` : EMPTY[view]}</p>
+      <p>{view === "project" ? `Nothing goes on in ${p.project}` : view === "past" && p.pastProject ? `${EMPTY.past} in ${p.pastProject}` : EMPTY[view as Listed]}</p>
       {view === "you" && p.size === "narrow" ? <Lanes p={p} /> : null}
     </div>
   );
@@ -423,7 +440,7 @@ function Rest({ p }: { p: Panel }): JSX.Element {
   return (
     <div class="pw-rest">
       <div class="pw-head2">
-        <h1>{p.view === "you" ? "Nothing needs you" : VIEW_WORD[p.view]}</h1>
+        <h1>{p.view === "you" ? "Nothing needs you" : VIEW_WORD[p.view as Listed]}</h1>
         <p class="pw-mid">{[running(p), landed ? `${landed} pull request${landed === 1 ? "" : "s"} merged today` : ""].filter(Boolean).join(", ")}</p>
       </div>
       <Lanes p={p} />
@@ -573,6 +590,16 @@ function Narrow({ p }: { p: Panel }): JSX.Element {
         <main class="pw-main">
           <Detail p={p} k={p.sel} />
         </main>
+      ) : p.view === "machines" ? (
+        <>
+          <div class="pw-top">
+            <button class="pw-icon-btn" aria-label="Back" title="Back" onClick={() => p.setView("you")}>
+              <Icon p={p} name="arrow-left" />
+            </button>
+            <h2 class="pw-one">Machines</h2>
+          </div>
+          <Machines p={p} />
+        </>
       ) : (
         <>
           <div class="pw-top">

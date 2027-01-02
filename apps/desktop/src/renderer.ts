@@ -47,6 +47,7 @@ const backend: Backend = {
   past: (q: PastQuery) => call(api.past(q) as Promise<PastCards>),
   answer: (card: string, reply: Reply) => call(api.answer(card, reply) as Promise<void>),
   goto: (target: string) => call(api.goto(target) as Promise<string>),
+  machineDo: (machine: string, label: string) => call(api.machineDo(machine, label)),
   hideRun: (id: string) => call(api.hideRun(id) as Promise<void>),
   issueAside: (key: string, aside: boolean) => call(api.issueAside(key, aside) as Promise<void>),
   ignorePr: (key: string, ignore: boolean) => call(api.ignorePr(key, ignore) as Promise<void>),

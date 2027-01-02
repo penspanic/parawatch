@@ -5,6 +5,7 @@ import type { Talk } from "../adapters/exchanges.js";
 import { joinExchanges } from "./exchanges.js";
 import { inboxViews, issueViews, newsViews, prViews, keyOf, parsePrRef, readCache, githubConfig, githubFailing } from "./github.js";
 import { endedSessions, leadOf, linkPr, listeners, readState } from "./ops.js";
+import { machineViews } from "./ownMachines.js";
 import { othersExchanges, ownExchanges, shareExchanges } from "./ownExchanges.js";
 import { closedSince, pastCards, type PastCards, type PastQuery } from "./past.js";
 import { knownRepos, projectRepo } from "./repos.js";
@@ -75,6 +76,7 @@ export function snapshot(opts: { sinceHours?: number; project?: string; closedSi
     github: { enabled, fetchedAt: cache.fetchedAt, error: cache.error, failing: githubFailing(cache) || undefined, failedBy: cache.failedBy, failedAt: cache.failedAt, unreachable: cache.unreachable },
     listeners: listeners(),
     devices: sharedDir() ? { me: deviceName(), others: eventFiles().map((f) => f.device).filter((d) => d !== deviceName()) } : undefined,
+    machines: machineViews(),
   };
 }
 

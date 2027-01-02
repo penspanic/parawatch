@@ -141,6 +141,7 @@ This writes a short block that tells the agents in that project which parawatch 
 | [Observed agents](docs/observed-agents.md) | Which logs are read, run states, adding a runtime |
 | [More than one machine](docs/sync.md) | Cards and answers across machines through a synced folder |
 | [The relay](docs/relay.md) | Your own server that carries the shared folder, sealed end to end |
+| [Machines](docs/machines.md) | How busy each computer is, what runs on it and what waits |
 | [The shared folder](docs/protocol.md) | The files machines exchange, for anyone writing a client |
 | [Storage](docs/storage.md) | Where everything is kept, notifications |
 | [Installing, updating, removing](docs/install.md) | The three parts in detail, updates, `parawatch doctor`, uninstalling |
