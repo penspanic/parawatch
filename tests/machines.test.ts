@@ -95,6 +95,9 @@ describe("the session behind a job", () => {
     expect(find(job({ pr: "acme/game#89", repo: "acme/game", branch: "fix" }))).toEqual({ id: "new", name: "New" });
     expect(find(job({ repo: "acme/site", branch: "fix" }))?.id).toBe("other");
   });
+  it("is its pull request's in a merge queue, whose branch only names the number", () => {
+    expect(find(job({ repo: "acme/game", branch: "gh-readonly-queue/main/pr-88-e2748839c4c2" }))?.id).toBe("lead");
+  });
   it("is found by a push from before what its run shows", () => {
     expect(sessionFinder(state, runs, [{ branch: "calc", at: at(600), session: "lead" }])(job({ repo: "acme/game", branch: "calc" }))?.name).toBe("Lead");
   });

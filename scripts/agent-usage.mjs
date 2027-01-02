@@ -50,7 +50,7 @@ const KNOWN = new Set(
 );
 
 function blank() {
-  return { sessions: 0, using: 0, skillReads: 0, maxSkillReads: 0, guide: 0, help: {}, commands: {}, failed: [], attach2: 0, captioned: 0, compare: 0, optionAttach: 0, places: 0 };
+  return { sessions: 0, using: 0, skillReads: 0, maxSkillReads: 0, guide: 0, help: {}, commands: {}, failed: [], attach2: 0, captioned: 0, compare: 0, optionAttach: 0, beforeAfter: 0, optionFile: 0, places: 0 };
 }
 
 /** The shell commands a session ran, with what came back, from one log line. */
@@ -102,6 +102,9 @@ async function scan(list, runtime) {
           if (name === "guide") s.guide++;
           if (/(^|\s)(--help|-h)(\s|$)/.test(rest)) s.help[name] = (s.help[name] ?? 0) + 1;
           if (name === "ask" || name === "try") {
+            // a file given as what it is: a before and an after, or a choice's own picture
+            if (/--before\b/.test(rest)) s.beforeAfter++;
+            if (/(?:-o|--option)\s+(?:"[^"]*|'[^']*|\S*)=[~/]/.test(rest)) s.optionFile++;
             const attaches = rest.match(/--attach\s+("[^"]*"|'[^']*'|\S+)/g) ?? [];
             if (attaches.length >= 2) {
               s.attach2++;
@@ -142,6 +145,7 @@ else {
         `  commands: ${top(s.commands)}`,
         `  --help: ${top(s.help)}`,
         `  cards with 2+ attachments: ${s.attach2}; all captioned ${s.captioned}, --compare ${s.compare}, --option-attach ${s.optionAttach}, body points at places ${s.places}`,
+        `  cards with --before/--after: ${s.beforeAfter}; with a choice's own picture ${s.optionFile}`,
         `  failed calls: ${s.failed.length}`,
         ...s.failed.slice(0, 20).map((x) => `    ${x}`),
         "",

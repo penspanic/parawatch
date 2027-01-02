@@ -1,7 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { UserError } from "./errors.js";
-import { buildMedia, parseAttach, type AttachSpec, type MediaFlags } from "./media.js";
+import { buildMedia, gatherMedia, parseAttach, type AttachSpec, type MediaFlags, type MediaInput } from "./media.js";
 import { advance, appendEvent, appendLocked, attachmentsDir, deviceName, eventsDir, homeDir, isAfter, LOCK_TRY_MS, LockBusyError, readCursor, readerStamp, readEvents, sharedDir, withLock, writeCursor, type Position } from "./store.js";
 import { archivedSessions } from "./desktop.js";
 import { allAnswers, findId, fold, nextId, sessionTitle, type State } from "./state.js";
@@ -102,7 +102,7 @@ export function removeProject(name: string): void {
   appendEvent(() => ({ type: "project.remove", name }));
 }
 
-export interface CardInput extends MediaFlags {
+export interface CardInput extends MediaInput {
   kind: CardKind;
   project: string;
   task?: string;
@@ -153,8 +153,9 @@ function checkKind(kind: string): CardKind {
   return kind as CardKind;
 }
 
-export function openCard(input: CardInput): Card {
-  if (!input.title.trim()) throw new UserError("a card needs a title");
+export function openCard(given: CardInput): Card {
+  if (!given.title.trim()) throw new UserError("a card needs a title");
+  const input = gatherMedia(given, given.title);
   if (!input.project.trim()) throw new UserError("a card needs --project");
   checkOpenTargets(input.open);
   const action = input.action?.trim() || undefined;
@@ -296,8 +297,9 @@ function approvalAndFiles(card: Card, set: Pick<CardEditInput, "action" | "previ
   return clean;
 }
 
-export function editCard(id: string, set: CardEditInput & MediaFlags): Card {
+export function editCard(id: string, given: CardEditInput & Omit<MediaInput, "options">): Card {
   const card = requireCard(id);
+  const set = gatherMedia(given, given.title ?? card.title);
   id = card.id;
   const clean: { [k in keyof Extract<PwEvent, { type: "card.edit" }>["set"]]?: unknown } = {};
   if (set.kind !== undefined) clean.kind = checkKind(set.kind);
@@ -324,7 +326,7 @@ export function editCard(id: string, set: CardEditInput & MediaFlags): Card {
 }
 
 /** What an agent may change when it puts a card back; what is not given stays as it was. */
-export interface AgainInput extends MediaFlags {
+export interface AgainInput extends MediaInput {
   title?: string;
   body?: string;
   options?: string[];
@@ -341,9 +343,10 @@ export interface AgainInput extends MediaFlags {
  * the conversation: what it showed and what was answered become an earlier round, and an answer
  * to that round never counts for this one.
  */
-export function againCard(id: string, text: string, input: AgainInput = {}, session?: string): Card {
+export function againCard(id: string, text: string, given: AgainInput = {}, session?: string): Card {
   const state = readState();
   const card = requireCard(id);
+  const input = gatherMedia(given, given.title ?? card.title);
   id = card.id;
   if (card.status === "closed") throw new UserError(`card ${id} is closed${card.dismissed ? " (the human dismissed it)" : "; open a new one"}`);
   if (card.status === "open") throw new UserError(`card ${id} is still in front of the human; change it with parawatch edit ${id}, or add a note with parawatch comment ${id} "<text>"`);

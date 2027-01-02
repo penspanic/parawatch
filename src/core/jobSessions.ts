@@ -6,6 +6,8 @@ import type { MachineJob, PushedBranch, Run } from "./types.js";
 
 /** Branches many sessions push to, so a push there names nobody. */
 const SHARED_BRANCH = /^(main|master|develop|trunk)$/;
+/** The branch a merge queue makes for a pull request; the queue pushes it, not a session. */
+const QUEUE_BRANCH = /^gh-readonly-queue\/.+\/pr-(\d+)-[0-9a-f]+$/;
 const SESSION_ID = /^[0-9a-f]{8}-[0-9a-f-]{27}$/i;
 
 /**
@@ -40,7 +42,9 @@ export function sessionFinder(state: Pick<State, "prLinks" | "claims">, runs: Ru
 
   return (j) => {
     if (j.who) return SESSION_ID.test(j.who) || byId.has(j.who) ? named(j.who) : undefined;
-    const key = j.pr && keyOf(j.pr);
+    const queued = QUEUE_BRANCH.exec(j.branch ?? "")?.[1];
+    const pr = j.pr ?? (queued && j.repo ? `${j.repo}#${queued}` : undefined);
+    const key = pr && keyOf(pr);
     const owner = key && state.prLinks.get(key)?.session;
     if (owner) return named(owner);
     if (!j.branch || SHARED_BRANCH.test(j.branch)) return undefined;

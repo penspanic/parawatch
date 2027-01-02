@@ -163,3 +163,25 @@ const KO: Words = {
 export function words(lang: Lang): Words {
   return lang === "ko" ? KO : EN;
 }
+
+/** What a before and an after are called on a card written in the language of `text`. */
+export function beforeAfter(text: string): [string, string] {
+  return /[가-힣]/.test(text) ? ["전", "후"] : ["Before", "After"];
+}
+
+const BEFORE = /^(before|전|이전|고치기 전|바꾸기 전)$/i;
+const AFTER = /^(after|후|이후|고친 뒤|고친 후|바꾼 뒤|바꾼 후)$/i;
+
+/** Whether two captions say nothing but before and after, in that order or the other. */
+export function isBeforeAfter(a: string, b: string): boolean {
+  return (BEFORE.test(a.trim()) && AFTER.test(b.trim())) || (AFTER.test(a.trim()) && BEFORE.test(b.trim()));
+}
+
+const BOTH_TIMES = /\bbefore\s*(?:and|&|\/|,|-|vs\.?)\s*after\b|(?<![\d분초시간일오]\s?)전후(?![가-힣])|(?<![분초시간일오]\s?)전\s*[·/,]\s*후(?![가-힣])|(?<!오)전(?:과|이랑|하고)\s*[후뒤]/i;
+const TWO_SIDES = /\bleft\b[\s\S]*\bright\b|왼쪽[\s\S]*오른쪽|윗줄[\s\S]*아랫줄|(?<![가-힣])위(?:가|는)?\s[\s\S]*아래|\btop\b[\s\S]*\bbottom\b/i;
+const TWO_STATES = /\b(before|after|now|old|new|on|off)\b|(?<![가-힣])(전|후|지금|기존|이전|이후|끔|켬)(?![가-힣])|(?<![가-힣])(전이|전이고|전은|후가|후는|지금이|고친|바꾼|고치기)(?![가-힣])/i;
+
+/** Whether a caption says that its one picture holds both a before and an after. */
+export function saysJoined(caption: string): boolean {
+  return BOTH_TIMES.test(caption) || (TWO_SIDES.test(caption) && TWO_STATES.test(caption));
+}

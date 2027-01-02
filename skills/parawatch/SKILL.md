@@ -43,14 +43,16 @@ One question per card, in the human's words:
 
 ```
 parawatch ask -p <project> "<the question>" -o "<choice>" -o "<choice>" -r <n> -b "<two or three lines: why it matters now>"
+parawatch ask -p <project> "<the question>" -o "<choice>=<its picture>" -o "<choice>=<its picture>"
 parawatch ask -p <project> "<what and why, as a question>" --action "<the exact command that runs on yes>" --preview <file>
 parawatch try -p <project> "<what to try>" --open <app, file or URL> --attach "<caption>=<image or video>" -l "<where to look>"
+parawatch try -p <project> "<what changed>" --before <picture or video> --after <picture or video>
 parawatch block -p <project> "<what only they can do>" -b "<exact steps>"    # you are stuck until they do it
 parawatch todo -p <project> "<what only they can do>" -b "<exact steps, by when>"   # nothing waits on it now
 ```
 
 - **The title is the question**, readable alone in a list. Options are exclusive, and each says what happens if picked.
-- **Caption every picture** (`--attach "Now=/abs/now.png"`) and tie pictures to their choices (`--option-attach "2=Outline"`); show before and after with `--compare`. Do not point at pictures by their place in the body. `parawatch guide attachments`.
+- **A before and an after are two files**, `--before /abs/a.png --after /abs/b.png`, never one picture joined from both: the human flips between them in one place. A choice takes its own picture, `-o "Blue=/abs/blue.png"`. Every other picture gets a caption, `--attach "Top view=/abs/top.png"`; do not point at pictures by their place in the body. `parawatch guide attachments`.
 - **Never leave a question only in your reply.** If your turn ends needing the human, the question goes on a card.
 - More on cards, approvals and when not to ask: `parawatch guide cards`.
 
