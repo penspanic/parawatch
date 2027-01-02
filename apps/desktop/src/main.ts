@@ -8,6 +8,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { app, autoUpdater as squirrel, BrowserWindow, clipboard, ClipboardItem, dialog, ipcMain, Menu, nativeImage, nativeTheme, Notification, protocol, shell, systemPreferences, Tray, powerMonitor } from "electron";
 import { readClient, recordClient, versionSkew } from "../../../src/core/clients.js";
+import { sessionFinder } from "../../../src/core/jobSessions.js";
 import { doAction, MachineWatch } from "../../../src/core/ownMachines.js";
 import { answerCard, dismissCard, endedSessions, hideRun, holdListeners, makeLead, readState, releaseListeners, ignorePr, markExchangesRead, markPrsSeen, replyToExchange, setIssueAside, UserError } from "../../../src/core/ops.js";
 import { CodexWaker, thisMachine } from "../../../src/core/codexWake.js";
@@ -279,7 +280,7 @@ function watchGithub(): void {
 }
 
 /** Read how busy this machine and the ones set up here are, and what runs on them. */
-const machines = new MachineWatch();
+const machines = new MachineWatch(() => latest && sessionFinder(readState(), latest.runs, talkLog.pushes()));
 function watchMachines(): void {
   const tick = () =>
     void machines
@@ -1017,9 +1018,10 @@ function registerIpc(): void {
     hideRun(id);
     refresh();
   });
-  ipcMain.handle("pw:goto", async (_e, target: string) => {
+  ipcMain.handle("pw:goto", async (_e, target: string, about?: string) => {
     const g = resolveGoto(target, readState(), latest && [...latest.runs, ...sessionsOf(latest.exchanges, latest.runs)]);
-    if (g.card) clipboard.writeText(cardContextLine(g.card));
+    const line = g.card ? cardContextLine(g.card) : typeof about === "string" ? about : undefined;
+    if (line) clipboard.writeText(line);
     if (g.codex) {
       if (!g.url) throw new UserError(`${g.name} runs on ${g.device}. Open it there in the Codex app.`);
       if (app.getApplicationNameForProtocol("codex://")) {

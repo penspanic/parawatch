@@ -596,7 +596,7 @@ export function machinesText(machines: Machine[], color = false, now = Date.now(
       for (const j of [...working, ...waiting, ...ended.slice(0, 5)]) {
         const tone = j.state === "working" ? "green" : j.state === "failed" ? "red" : "dim";
         const at = j.endedAt ?? j.startedAt ?? j.queuedAt;
-        lines.push(`  ${paint(v, j.state.padEnd(8), tone)} ${[j.title, j.progress !== undefined && j.state === "working" && `${Math.round(j.progress * 100)}%`, j.with, j.who, at && ago(at, now), j.why, j.note].filter(Boolean).join(" · ")}`);
+        lines.push(`  ${paint(v, j.state.padEnd(8), tone)} ${[j.title, j.progress !== undefined && j.state === "working" && `${Math.round(j.progress * 100)}%`, j.session?.name ?? j.who, j.with, at && ago(at, now), j.why, j.note].filter(Boolean).join(" · ")}`);
       }
       return lines.join("\n");
     })

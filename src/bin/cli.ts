@@ -64,6 +64,7 @@ import { snapshot } from "../core/snapshot.js";
 import { mediaHints } from "../core/media.js";
 import { MachineWatch, addMachine, doAction, machineConfigs, machineViews, removeMachine, setAction, setReport } from "../core/ownMachines.js";
 import { machineStale } from "../core/machines.js";
+import { sessionFinder } from "../core/jobSessions.js";
 import { watchCommand } from "../core/watch.js";
 import { CODEX_APP } from "../core/codexWake.js";
 import { readAppUpdateStatus, requestAppUpdate, waitForAppUpdate } from "../core/appUpdate.js";
@@ -1008,6 +1009,12 @@ sync
 
 const machine = program.command("machine").description("the machines work runs on: how busy each is, what runs there and what waits");
 
+function machineWatch(): MachineWatch {
+  const state = readState();
+  const find = sessionFinder(state, collectRuns(state, { sinceHours: 6 }));
+  return new MachineWatch(() => find);
+}
+
 machine
   .command("list", { isDefault: true })
   .description("every machine with its load and its jobs")
@@ -1018,7 +1025,7 @@ machine
     const me = deviceName();
     const mine = new Set([me, ...Object.keys(machineConfigs())]);
     const old = () => [...mine].some((n) => !machineViews()?.some((m) => m.name === n && !machineStale(m)));
-    if (o.now || old()) await new MachineWatch().read({ force: true });
+    if (o.now || old()) await machineWatch().read({ force: true });
     const machines = machineViews() ?? [];
     if (o.json) print({ v: SCHEMA_VERSION, machines });
     else process.stdout.write(machinesText(machines, view({}).color) + "\n");
@@ -1030,7 +1037,7 @@ machine
   .requiredOption("--ssh <host>", "the host as ssh takes it; its user, port and key belong in ~/.ssh/config")
   .action(async (name: string, o: { ssh: string }) => {
     await addMachine(name, o.ssh);
-    await new MachineWatch().read({ force: true, only: name });
+    await machineWatch().read({ force: true, only: name });
     process.stdout.write(machinesText((machineViews() ?? []).filter((m) => m.name === name), view({}).color) + "\n");
   });
 

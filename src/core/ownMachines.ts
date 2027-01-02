@@ -7,9 +7,9 @@ import fs from "node:fs";
 import path from "node:path";
 import { UserError } from "./errors.js";
 import { detectOs, lastLine, probeHere, probeOver, run, ssh, SSH_HOST, type Gauges, type Ran } from "./machineProbe.js";
-import { joinMachines, machineStale, parseReport } from "./machines.js";
+import { joinMachines, machineStale, parseReport, withKnownSessions } from "./machines.js";
 import { DEVICE_NAME, deviceName, homeDir, readConfig, sharedDir, writeConfig } from "./store.js";
-import type { Machine, MachineReport, SharedMachines } from "./types.js";
+import type { Machine, MachineJob, MachineReport, SharedMachines } from "./types.js";
 
 /** A command about a machine: run on the machine itself, or with `here` on this one. */
 export interface MachineCommand {
@@ -206,8 +206,13 @@ const words = (err: unknown) => (err instanceof Error ? err.message : String(err
 /**
  * Read what is due and write it down. Machines are read side by side, and one that does not answer
  * holds up neither the others nor the next round. `force` reads everything now.
+ *
+ * `sessions` gives a way to find the session behind a job. What it finds is kept with the job: the
+ * session's log moves on, and the phone and the other machines cannot look.
  */
 export class MachineWatch {
+  constructor(private sessions: () => ((j: MachineJob) => MachineJob["session"]) | undefined = () => undefined) {}
+
   private due = new Map<string, number>();
   private busy = new Set<string>();
   private got = new Map<string, Machine>();
@@ -266,7 +271,10 @@ export class MachineWatch {
     const had = m.reports?.find((r) => r.name === name);
     let next: MachineReport;
     try {
-      next = { name, at: new Date().toISOString(), ...(await ask(c, host)) };
+      const said = await ask(c, host);
+      const find = this.sessions();
+      if (find) said.jobs = said.jobs.map((j) => ({ ...j, session: find(j) }));
+      next = withKnownSessions({ name, at: new Date().toISOString(), ...said }, had);
     } catch (err) {
       next = { ...(had ?? { name, jobs: [] }), error: words(err), errorAt: had?.error ? had.errorAt : new Date().toISOString() };
     }

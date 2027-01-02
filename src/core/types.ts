@@ -465,6 +465,12 @@ export interface MachineJob {
   id?: string;
   /** who asked for it: a name, or the id of an agent session */
   who?: string;
+  /** the pull request it works for, and the repository (`owner/name`) and branch: they lead to the session when `who` does not */
+  pr?: string;
+  repo?: string;
+  branch?: string;
+  /** the agent session that set it going, as parawatch found it */
+  session?: { id: string; name: string };
   /** what does it: Blender, Unity, a runner's name */
   with?: string;
   /** what a waiting job waits for, or why one failed */
@@ -682,6 +688,14 @@ export interface IssueView {
 /** Who counts as a human when deciding what wakes an agent. */
 export const HUMAN = "human";
 
+/** A branch a session sent to its remote. */
+export interface PushedBranch {
+  branch: string;
+  /** `host/owner/name`, when the command's output said it */
+  repo?: string;
+  at?: string;
+}
+
 export type RunState = "working" | "waiting" | "idle" | "done" | "stalled" | "failed" | "unknown";
 
 /** A run observed from an agent log, or declared through `run start`. */
@@ -743,6 +757,8 @@ export interface Run {
   lastPromptAt?: string;
   /** pull requests this run opened, as seen in its log */
   createdPrs?: string[];
+  /** branches this run pushed or started a workflow on, as seen in its log, the latest last */
+  pushed?: PushedBranch[];
   /** pull requests linked to this run */
   prs?: string[];
   /** the machine the run is on, when it is another one (shared folders only) */

@@ -829,8 +829,9 @@ export class Panel {
     this.draw();
   }
 
-  goto(target: string, ok?: string): void {
-    void this.backend.goto(target).then(
+  /** Open a session. `about` goes on the clipboard, to paste there; a card brings its own line. */
+  goto(target: string, ok?: string, about?: string): void {
+    void (about ? this.backend.goto(target, about) : this.backend.goto(target)).then(
       () => ok && this.host.notice(ok),
       (err) => this.host.notice(said(err)),
     );

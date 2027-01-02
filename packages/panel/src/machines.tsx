@@ -1,7 +1,7 @@
 /** The machines work runs on: how busy each one is, what runs there, what waits and why. */
 import type { JSX } from "preact";
 import { useEffect, useReducer } from "preact/hooks";
-import { agentsOn, machineJobs, machineStale } from "../../../src/core/machines.js";
+import { agentsOn, jobContextLine, machineJobs, machineStale } from "../../../src/core/machines.js";
 import { Count, Out } from "./bits";
 import type { Panel } from "./panel";
 import { ago } from "./tree";
@@ -133,9 +133,9 @@ function One({ p, m, now }: { p: Panel; m: Machine; now: number }): JSX.Element 
       <div class="pw-machinejobs">
         {said.map((r) => <Said key={r.name} p={p} r={r} now={now} />)}
         {agents.length ? <Agents p={p} m={m} agents={agents} /> : null}
-        {working.length ? <Jobs p={p} title="Running" jobs={working} now={now} /> : null}
-        {waiting.length ? <Jobs p={p} title="Waiting" jobs={waiting} now={now} shown={WAITING_SHOWN} fold={`machine:${m.name}:waiting`} /> : null}
-        {ended.length ? <Jobs p={p} title="Ended" jobs={ended} now={now} shown={ENDED_SHOWN} fold={`machine:${m.name}:ended`} /> : null}
+        {working.length ? <Jobs p={p} m={m} title="Running" jobs={working} now={now} /> : null}
+        {waiting.length ? <Jobs p={p} m={m} title="Waiting" jobs={waiting} now={now} shown={WAITING_SHOWN} fold={`machine:${m.name}:waiting`} /> : null}
+        {ended.length ? <Jobs p={p} m={m} title="Ended" jobs={ended} now={now} shown={ENDED_SHOWN} fold={`machine:${m.name}:ended`} /> : null}
         {nothing ? <p class="pw-machinenone">{m.error ? "What runs here is not known while it cannot be reached." : "Nothing runs here."}</p> : null}
       </div>
     </section>
@@ -183,7 +183,7 @@ function Meters({ m }: { m: Machine }): JSX.Element {
   );
 }
 
-function Jobs({ p, title, jobs, now, shown, fold }: { p: Panel; title: string; jobs: MachineJob[]; now: number; shown?: number; fold?: string }): JSX.Element {
+function Jobs({ p, m, title, jobs, now, shown, fold }: { p: Panel; m: Machine; title: string; jobs: MachineJob[]; now: number; shown?: number; fold?: string }): JSX.Element {
   const all = !shown || !!(fold && p.folds.get(fold));
   const rows = all ? jobs : jobs.slice(0, shown);
   return (
@@ -192,7 +192,7 @@ function Jobs({ p, title, jobs, now, shown, fold }: { p: Panel; title: string; j
         {title} <Count n={jobs.length} />
       </h3>
       <ul>
-        {rows.map((j, n) => <Job key={j.id ?? `${j.title}|${j.startedAt ?? j.queuedAt ?? n}`} p={p} j={j} now={now} />)}
+        {rows.map((j, n) => <Job key={j.id ?? `${j.title}|${j.startedAt ?? j.queuedAt ?? n}`} p={p} m={m} j={j} now={now} />)}
       </ul>
       {shown && jobs.length > shown ? (
         <button class="pw-more" onClick={() => p.toggleFold(fold!, !all)}>
@@ -240,12 +240,14 @@ export function lasted(from: string, to: number): string {
   return h >= 24 ? `${Math.floor(h / 24)} d ${h % 24} h` : min % 60 ? `${h} h ${min % 60} min` : `${h} h`;
 }
 
-/** An agent session is named as it is elsewhere in the panel; one no longer listed has no name to show. */
-function whoName(p: Panel, who?: string): string | undefined {
-  const run = who && p.snapshot!.runs.find((r) => r.id === who);
-  if (run) return p.nameOf(run);
-  return who && /^[0-9a-f]{8}-[0-9a-f-]{27}$/i.test(who) ? undefined : who;
+/** The session behind a job, named as it is elsewhere in the panel while it is listed there. */
+function sessionOf(p: Panel, j: MachineJob): { id: string; name: string } | undefined {
+  const run = p.snapshot!.runs.find((r) => r.id === (j.session?.id ?? j.who));
+  return run ? { id: run.id, name: p.nameOf(run) } : j.session;
 }
+
+/** Who asked for a job, when that is not a session: an id nobody knows says nothing. */
+const whoElse = (j: MachineJob) => (j.who && !/^[0-9a-f]{8}-[0-9a-f-]{27}$/i.test(j.who) ? j.who : undefined);
 
 const ENDED_WORD: Partial<Record<MachineJob["state"], string>> = { done: "Done", failed: "Failed", stopped: "Stopped" };
 
@@ -259,13 +261,27 @@ function jobTime(j: MachineJob, now: number): string {
   return `${ENDED_WORD[j.state]}${j.endedAt ? ` ${lasted(j.endedAt, now)} ago` : ""}${took}`;
 }
 
-function Job({ p, j, now }: { p: Panel; j: MachineJob; now: number }): JSX.Element {
-  const sub = [j.with, whoName(p, j.who)].filter(Boolean).join(", ");
+function Job({ p, m, j, now }: { p: Panel; m: Machine; j: MachineJob; now: number }): JSX.Element {
+  const by = sessionOf(p, j);
+  const sub = [by ? undefined : whoElse(j), j.with].filter(Boolean).join(", ");
   return (
     <li class={`pw-job is-${j.state}`}>
       <span class="pw-jobtitle">{j.url ? <Out p={p} url={j.url}>{j.title}</Out> : j.title}</span>
       <span class="pw-jobtime">{jobTime(j, now)}</span>
-      {sub ? <span class="pw-jobsub">{sub}</span> : null}
+      {by || sub ? (
+        <span class="pw-jobsub">
+          {by ? (
+            <button
+              class="pw-jobby"
+              title="Open this session and copy a line about this job to paste there"
+              onClick={() => p.goto(by.id, `Opened ${by.name}. A line about this job is on your clipboard; paste it to talk about it.`, jobContextLine(j, m.name))}
+            >
+              {by.name}
+            </button>
+          ) : null}
+          {sub ? <span>{sub}</span> : null}
+        </span>
+      ) : null}
       {j.progress !== undefined && j.state === "working" ? (
         <span class="pw-jobbar">
           <i aria-hidden="true">

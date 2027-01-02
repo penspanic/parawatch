@@ -716,13 +716,15 @@
 .pw-num:hover {
   text-decoration: underline;
 }
-.pw-crumb .pw-owner {
+.pw-crumb .pw-owner,
+.pw-panel .pw-jobby {
   color: inherit;
   text-decoration: underline;
   text-decoration-color: color-mix(in srgb, currentColor 35%, transparent);
   text-underline-offset: 3px;
 }
-.pw-crumb .pw-owner:hover {
+.pw-crumb .pw-owner:hover,
+.pw-panel .pw-jobby:hover {
   color: var(--ink);
 }
 .pw-panel .pw-card-id {
@@ -2648,6 +2650,18 @@
   grid-column: 1 / -1;
   font-size: 13px;
   color: var(--mid);
+  overflow-wrap: anywhere;
+}
+.pw-job > .pw-jobsub {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 12px;
+}
+.pw-panel .pw-jobby {
+  /* easier to hit than its one line of text */
+  margin: -4px 0;
+  padding: 4px 0;
+  text-align: left;
   overflow-wrap: anywhere;
 }
 .pw-job > .pw-jobwhy {
