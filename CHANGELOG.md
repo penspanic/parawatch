@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- **Machines**: how busy each of your computers is (CPU, memory, graphics cards, disks), what runs on it, what waits and why, and what ended or failed lately. They are in the menu on the left of the inbox, under Projects, and behind a button on the board and the phone. Every machine with the app shows by itself. Another one, a cloud machine for example, is added with `parawatch machine add <name> --ssh <host>`: macOS, Linux or Windows, with nothing to install there. Queues, runners and job scripts show through a command that prints their jobs as JSON, and a button can run a command of yours, such as one that pauses a queue. See [docs/machines.md](docs/machines.md).
 - Fixed: `parawatch wait`, and the `Stop` hook that waits for a session, no longer end with "could not take the lock" when the machine is very busy. They try again until they can take the answer. The same failure could also lose what you wrote in Replies on its way to a session, or give it to a Codex session twice.
 
 ## 0.4.11 (2027-01-01)

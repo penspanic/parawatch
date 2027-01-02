@@ -115,6 +115,18 @@ describe("a phone on the relay", () => {
     expect(events.map((e) => e.type)).toEqual(["exchange.reply"]);
   });
 
+  it("shows the machines and what runs on them", async () => {
+    const { c, dir, mac } = await folder();
+    const at = new Date().toISOString();
+    const box = { name: "render-box", at, cpu: { percent: 70 }, reports: [{ name: "Queue", at, jobs: [{ title: "Trailer", state: "working" }] }] };
+    fs.mkdirSync(path.join(dir, "machines"), { recursive: true });
+    fs.writeFileSync(path.join(dir, "machines/mac.json"), JSON.stringify({ v: 1, device: "mac", at, machines: [{ name: "mac", at }, box] }));
+    await mac.once();
+    const phone = new Space({ config: readJoinCode(joinCode(c)), device: "phone", version: "test", store: memoryStore() });
+    await phone.start();
+    expect(phone.snapshot().machines).toMatchObject([{ name: "mac" }, { name: "render-box", by: "mac", reports: [{ jobs: [{ title: "Trailer" }] }] }]);
+  });
+
   it("shows the cards, runs and waits of the machines, and its answers reach them", async () => {
     const { c, dir, mac } = await folder();
     const store = memoryStore();

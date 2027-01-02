@@ -263,7 +263,7 @@
   background: var(--side);
   border-right: 1px solid var(--line);
 }
-.pw-side > h2 {
+.pw-side h2 {
   padding: 20px 22px 6px;
   font-size: 13px;
   font-weight: 500;
@@ -2411,6 +2411,296 @@
 }
 .is-mid .pw-body {
   padding-right: calc(26px - var(--scrollbar, 0px));
+}
+
+/* ------------------------------------------------------------------ machines */
+.pw-machinenav {
+  flex: none;
+  padding-bottom: 4px;
+}
+.pw-machinenav .pw-dot {
+  margin: 0 4px;
+}
+.pw-dot.is-idle {
+  background: var(--lane);
+}
+.pw-dot.is-off {
+  background: transparent;
+  box-shadow: inset 0 0 0 1.5px var(--lane);
+}
+.pw-machines {
+  height: 100%;
+  overflow-y: auto;
+  padding: 18px 26px 40px;
+  scroll-padding-top: 18px;
+  background: var(--desk);
+}
+.pw-machine {
+  display: grid;
+  grid-template-columns: 290px minmax(0, 1fr);
+  max-width: 1240px;
+  margin-bottom: 18px;
+  border-radius: var(--pw-radius);
+  background: var(--face);
+  box-shadow: 0 1px 2px rgba(20, 24, 32, 0.1), 0 8px 24px rgba(20, 24, 32, 0.07);
+  overflow: hidden;
+}
+.pw-machine > header {
+  padding: 18px 20px 20px;
+  background: var(--side);
+}
+.pw-machinehead {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 2px 10px;
+}
+.pw-panel .pw-machinehead h2 {
+  padding: 0;
+  font-size: 20px;
+  line-height: 1.3;
+  font-weight: 700;
+  letter-spacing: -0.015em;
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+.pw-machinestate {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  margin: 0;
+  font-weight: 600;
+}
+.pw-machinestate.is-bad {
+  color: var(--bad);
+}
+.pw-machinewhat,
+.pw-machineerror {
+  margin: 1px 0 0;
+  font-size: 12.5px;
+  color: var(--mid);
+}
+.pw-machineerror {
+  margin-top: 8px;
+  color: var(--bad);
+  overflow-wrap: anywhere;
+}
+.pw-machineerror span {
+  color: var(--mid);
+}
+.pw-meters {
+  display: grid;
+  gap: 11px;
+  padding-top: 16px;
+}
+.pw-meters > div {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 3px 10px;
+  font-size: 12.5px;
+}
+.pw-meters :is(dt, dd) {
+  margin: 0;
+}
+.pw-meters dt {
+  color: var(--mid);
+}
+.pw-meters dd {
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.pw-meters i,
+.pw-jobbar i {
+  display: block;
+  height: 5px;
+  border-radius: 3px;
+  background: color-mix(in srgb, var(--ink) 11%, transparent);
+  overflow: hidden;
+}
+.pw-meters i {
+  grid-column: 1 / -1;
+}
+.pw-meters i b,
+.pw-jobbar i b {
+  display: block;
+  height: 100%;
+  border-radius: 3px;
+  background: var(--mid);
+  transform-origin: left;
+  transition: transform 600ms var(--out);
+}
+.pw-jobbar i b {
+  background: var(--go);
+}
+.pw-meters .is-full dd {
+  color: var(--bad);
+}
+.pw-meters .is-full i b {
+  background: var(--bad-fill);
+}
+.is-old .pw-meters {
+  opacity: 0.5;
+}
+.pw-machinedo {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 18px;
+}
+.pw-panel .pw-machinedo button {
+  padding: 6px 13px;
+  border-radius: 8px;
+  background: var(--raised);
+  box-shadow: 0 1px 2px rgba(20, 24, 32, 0.16), 0 0 0 1px var(--line2);
+  font-size: 13px;
+  font-weight: 600;
+}
+.pw-panel .pw-machinedo button:hover {
+  background: var(--list);
+}
+.pw-panel .pw-machinedo button.is-sure {
+  background: var(--act);
+  color: #fff;
+}
+.pw-panel .pw-machinedo button:disabled {
+  color: var(--dim);
+}
+.pw-machinejobs {
+  min-width: 0;
+  padding: 16px 22px 20px;
+}
+.pw-machinejobs > * + .pw-jobs {
+  margin-top: 18px;
+}
+.pw-machinenone {
+  margin: 0;
+  color: var(--dim);
+}
+.pw-machinesaid {
+  display: flex;
+  gap: 8px;
+  margin: 0 0 8px;
+  color: var(--mid);
+}
+.pw-machinesaid b {
+  flex: none;
+  font-weight: 600;
+  color: var(--ink);
+}
+.pw-machinesaid.is-bad span {
+  color: var(--bad);
+}
+.pw-machinesaid span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.pw-panel .pw-jobs h3 {
+  margin: 0 0 2px;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--mid);
+}
+.pw-jobs h3 .pw-count {
+  margin-left: 3px;
+  font-weight: 400;
+  color: var(--dim);
+}
+.pw-jobs ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.pw-job {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 1px 16px;
+  padding: 8px 0;
+}
+.pw-panel .pw-job.is-agent {
+  width: 100%;
+  padding: 5px 0;
+}
+.pw-job.is-agent:hover .pw-jobtitle {
+  color: var(--act-text);
+}
+.pw-job + .pw-job {
+  border-top: 1px solid var(--line2);
+}
+.pw-jobtitle {
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.pw-jobtitle a {
+  color: inherit;
+  text-decoration: none;
+}
+.pw-jobtitle a:hover {
+  color: var(--act-text);
+}
+.pw-jobtime {
+  font-size: 13px;
+  line-height: 21px;
+  color: var(--mid);
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+.pw-job > :is(.pw-jobsub, .pw-jobwhy, .pw-jobnote, .pw-jobbar) {
+  grid-column: 1 / -1;
+  font-size: 13px;
+  color: var(--mid);
+  overflow-wrap: anywhere;
+}
+.pw-job > .pw-jobwhy {
+  color: var(--ink);
+}
+.pw-jobbar {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 12px;
+  margin-top: 2px;
+  font-variant-numeric: tabular-nums;
+}
+.pw-job.is-failed :is(.pw-jobtime, .pw-jobwhy) {
+  color: var(--bad);
+}
+.pw-job:is(.is-done, .is-stopped) {
+  padding: 5px 0;
+}
+.pw-job:is(.is-done, .is-stopped) .pw-jobtitle {
+  font-weight: 450;
+  color: var(--mid);
+}
+.pw-machinehelp {
+  max-width: 1240px;
+  margin: 4px 2px 0;
+  font-size: 13px;
+  color: var(--dim);
+}
+.pw-machinehelp code {
+  font-family: var(--font-monospace);
+  font-size: 12px;
+  color: var(--mid);
+}
+.is-mid .pw-machine {
+  grid-template-columns: 230px minmax(0, 1fr);
+}
+.is-narrow .pw-machines {
+  flex: 1;
+  height: auto;
+  min-height: 0;
+  padding: 4px 12px 28px;
+}
+.is-narrow .pw-machine {
+  grid-template-columns: minmax(0, 1fr);
+}
+.is-narrow .pw-machine > header,
+.is-narrow .pw-machinejobs {
+  padding: 14px 16px 16px;
+}
+.is-narrow .pw-meters {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 11px 18px;
 }
 
 /* ------------------------------------------------------------------ one layout into the other */

@@ -323,6 +323,81 @@ const cards: Card[] = [
 /** Active minutes, counted back from now, for the chart. */
 const mins = (...spans: [number, number][]) => spans.flatMap(([a, b]) => Array.from({ length: b - a + 1 }, (_, i) => a + i));
 
+const GB = 1024 ** 3;
+/** Every kind of machine: this one, one with a queue that is at work, a paused one, one that does not answer. */
+const fakeMachines: Snapshot["machines"] = [
+  {
+    name: "mac",
+    at: at(0),
+    os: "macos",
+    version: "macOS 15.2",
+    cpu: { percent: 38, cores: 12, name: "Apple M3 Pro" },
+    memory: { used: 29 * GB, total: 36 * GB },
+    gpus: [{ name: "Apple M3 Pro", percent: 12 }],
+    disks: [{ name: "/", free: 212 * GB, total: 926 * GB }],
+  },
+  {
+    name: "winpc",
+    at: at(0),
+    os: "windows",
+    version: "Windows 11 Pro",
+    cpu: { percent: 71, cores: 24, name: "Core i9-13900" },
+    memory: { used: 41 * GB, total: 64 * GB },
+    gpus: [{ name: "RTX 4070", percent: 97, memory: { used: 9.4 * GB, total: 12 * GB }, celsius: 71 }],
+    disks: [{ name: "C:", free: 318 * GB, total: 931 * GB }, { name: "D:", free: 96 * GB, total: 1863 * GB }],
+    reports: [
+      {
+        name: "Render queue",
+        at: at(0),
+        state: "on",
+        jobs: [
+          { id: "q7", title: "Trailer, shots 4 to 9", state: "working", with: "Blender", who: "Trailer cut", progress: 0.62, startedAt: at(47), eta: at(-29), note: "frame 372 of 600" },
+          { id: "q8", title: "Loading screen stills", state: "waiting", with: "Blender", who: "Art lead", queuedAt: at(22), why: "Waits for the graphics card: Trailer, shots 4 to 9 has it" },
+          { id: "q9", title: "Website turntable", state: "waiting", with: "Blender", who: "Website", queuedAt: at(9), why: "Second in line" },
+          { id: "q6", title: "Key art at 4K", state: "done", with: "Blender", who: "Art lead", startedAt: at(96), endedAt: at(49) },
+          { id: "q5", title: "Trailer, shots 1 to 3", state: "failed", with: "Blender", who: "Trailer cut", startedAt: at(150), endedAt: at(131), why: "Out of graphics memory at frame 88" },
+          { id: "q4", title: "Trailer draft", state: "done", with: "Blender", who: "Trailer cut", startedAt: at(260), endedAt: at(205) },
+          { id: "q3", title: "Logo sting", state: "stopped", with: "Blender", who: "Trailer cut", startedAt: at(300), endedAt: at(290) },
+        ],
+      },
+      {
+        name: "CI runners",
+        at: at(1),
+        state: "on",
+        jobs: [
+          { title: "game#431 EditMode tests", state: "working", with: "runner unity-1", startedAt: at(6), url: "https://github.com/acme/game/actions/runs/1" },
+          { title: "game#433 EditMode tests", state: "waiting", queuedAt: at(3), why: "Every runner with the label unity is busy" },
+        ],
+      },
+    ],
+    actions: ["Pause", "Resume"],
+  },
+  {
+    name: "bake-box",
+    at: at(0),
+    by: "mac",
+    os: "linux",
+    version: "Ubuntu 24.04.1 LTS",
+    cpu: { percent: 2, cores: 64, name: "AMD EPYC 7R13" },
+    memory: { used: 6 * GB, total: 247 * GB },
+    gpus: [0, 1].map(() => ({ name: "A10G", percent: 0, memory: { used: 0.3 * GB, total: 24 * GB }, celsius: 31 })),
+    disks: [{ name: "/", free: 12 * GB, total: 200 * GB }],
+    reports: [{ name: "Bakes", at: at(0), state: "paused", note: "the level artist has it until six", jobs: [{ title: "Lightmaps, harbour", state: "waiting", who: "Level team", queuedAt: at(84), why: "Paused" }] }],
+  },
+  {
+    name: "old-laptop",
+    at: at(190),
+    by: "mac",
+    os: "linux",
+    version: "Debian GNU/Linux 12 (bookworm)",
+    error: "ssh: connect to host old-laptop port 22: Operation timed out",
+    errorAt: at(188),
+    cpu: { percent: 7, cores: 4 },
+    memory: { used: 3 * GB, total: 8 * GB },
+    disks: [{ name: "/", free: 40 * GB, total: 117 * GB }],
+  },
+];
+
 const fakeRuns: Snapshot["runs"] = [
   { id: "lead-game", runtime: "claude-code", kind: "session", title: "Shake round 2 and the glass", name: "Game Director", work: "Shake round 2 and the glass", project: "game", role: "lead", model: "claude-opus-5-5", effort: "high", options: ["bypasses permissions"], state: "working", lastActivity: at(0.1), action: "Bash: Wait for answers", activity: mins([0, 3], [10, 16], [30, 41], [95, 150], [260, 400], [900, 1010]) },
   { id: "s139", runtime: "claude-code", kind: "subagent", parent: "lead-game", title: "139 shake round 2", project: "game", model: "claude-sonnet-5-5", effort: "medium", state: "working", lastActivity: at(0.7), action: "Bash: Run the shake test scene", activity: mins([0, 9]) },
@@ -533,6 +608,7 @@ async function load(): Promise<Snapshot> {
         : undefined,
     listeners: useReal ? real!.listeners : undefined,
     devices: useReal ? real!.devices : { me: "mac", others: ["winpc"] },
+    machines: useReal ? real!.machines : fakeMachines,
   };
 }
 
@@ -709,6 +785,11 @@ const backend: Backend = {
     log(`read ${key}`);
     const i = fakeInbox.findIndex((t) => t.key === key);
     if (i >= 0) fakeInbox.splice(i, 1);
+  },
+  machineDo: async (machine, label) => {
+    log(`${label} on ${machine}`);
+    await new Promise((r) => setTimeout(r, 900));
+    return `${machine}: ${label.toLowerCase()} done`;
   },
   hideRun: async (id) => {
     log(`hide ${id}`);

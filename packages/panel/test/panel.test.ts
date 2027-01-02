@@ -1621,3 +1621,79 @@ describe("replies", () => {
     expect(button("Open session")).toBeDefined();
   });
 });
+
+describe("machines", () => {
+  const machines: Snapshot["machines"] = [
+    { name: "mac", at: ago(0), os: "macos", cpu: { percent: 20 } },
+    {
+      name: "render-box",
+      at: ago(0),
+      by: "mac",
+      cpu: { percent: 70 },
+      actions: ["Pause"],
+      reports: [
+        {
+          name: "Queue",
+          at: ago(0),
+          jobs: [
+            { title: "Trailer", state: "working", who: "cut-session", progress: 0.5, startedAt: ago(10), eta: ago(-20) },
+            { title: "Stills", state: "waiting", why: "The card is taken", who: "0b1f6e0e-1111-4222-8333-444455556666" },
+            ...[1, 2, 3, 4].map((n) => ({ title: `Old ${n}`, state: "done" as const, endedAt: ago(60 * n) })),
+          ],
+        },
+      ],
+    },
+    { name: "gone", at: ago(200), error: "timed out", cpu: { percent: 1 } },
+  ];
+  const s = () => snapshot({ machines, runs: [run({ id: "cut-session", title: "Trailer cut" })], devices: { me: "mac", others: [] } });
+  const nav = (name: string) => $(`[data-machine="${name}"]`)!;
+  const part = (name: string) => $(`[data-machine-row="${name}"]`)!;
+
+  it("are in the menu with how each is, and open on one page", () => {
+    mount(s());
+    expect(nav("render-box").querySelector(".pw-dot")!.className).toContain("is-go");
+    expect(nav("render-box").querySelector(".pw-count")!.textContent).toBe("2");
+    expect(nav("gone").querySelector(".pw-dot")!.className).toContain("is-bad");
+    nav("render-box").click();
+    const t = part("render-box").textContent!;
+    expect(t).toContain("10 min, about 20 min left");
+    expect(t).toContain("Trailer cut"); // the session that asked, by its name
+    expect(t).toContain("The card is taken");
+    expect(t).not.toContain("0b1f6e0e");
+    expect(t).not.toContain("Old 4");
+    button("1 more", part("render-box"))!.click();
+    expect(part("render-box").textContent).toContain("Old 4");
+    expect(part("mac").textContent).toContain("Trailer cut");
+    expect(part("gone").textContent).toContain("timed out");
+  });
+
+  it("run a button on its second press only", async () => {
+    backend.machineDo = vi.fn(async () => "queue stopped");
+    mount(s());
+    nav("render-box").click();
+    button("Pause")!.click();
+    expect(backend.machineDo).not.toHaveBeenCalled();
+    button("Press again: Pause")!.click();
+    await tick();
+    expect(backend.machineDo).toHaveBeenCalledWith("render-box", "Pause");
+    expect(notices).toEqual(["queue stopped"]);
+  });
+
+  it("show no buttons where the host runs none, and nothing at all where no machine is read", () => {
+    const p = mount(s());
+    nav("render-box").click();
+    expect(button("Pause")).toBeUndefined();
+    p.update(snapshot());
+    expect($(".pw-machinenav")).toBeNull();
+  });
+
+  it("open from the board and the phone", () => {
+    width(390);
+    const p = mount(s());
+    button("Machines")!.click();
+    expect(p.view).toBe("machines");
+    expect(part("mac")).not.toBeNull();
+    button("Back")!.click();
+    expect(p.view).toBe("you");
+  });
+});

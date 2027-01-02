@@ -1,11 +1,12 @@
 import { attachLines } from "./media.js";
 import { settingsLine } from "./model.js";
+import { machineJobs, machineStale } from "./machines.js";
 import type { InboxItem } from "./ops.js";
 import { langOf, words, type Lang, type Words } from "./lang.js";
 import { cardStart } from "./needs.js";
 import type { State } from "./state.js";
 import type { SyncStatus } from "./sync.js";
-import type { Card, DeployView, ExchangeReply, InboxThread, IssueView, NewsItem, PrView, Run } from "./types.js";
+import type { Card, DeployView, ExchangeReply, InboxThread, IssueView, Machine, NewsItem, PrView, Run } from "./types.js";
 import { inboxReason, newsWords } from "./words.js";
 
 export function ago(iso: string | undefined, now = Date.now()): string {
@@ -564,4 +565,40 @@ export function syncText(st: SyncStatus | undefined, color = false, now = Date.n
   if (st.conflicts.length) lines.push(paint(v, `conflicts ${st.conflicts.length}:`, "yellow"), ...st.conflicts.map((c) => `  ${c}`));
   if (st.error) lines.push(paint(v, st.error, "yellow"));
   return lines.join("\n");
+}
+
+// ---------------------------------------------------------------- machines
+
+const GB = 1024 ** 3;
+const gb = (n: number) => (n >= 1000 * GB ? `${(n / (1024 * GB)).toFixed(1)} TB` : `${Math.round(n / GB)} GB`);
+
+/** Every machine with its load, and the jobs its reports named. */
+export function machinesText(machines: Machine[], color = false, now = Date.now()): string {
+  const v: View = { ...PLAIN, color };
+  if (!machines.length) return "No machine has been read yet.";
+  return machines
+    .map((m) => {
+      const stale = machineStale(m, now);
+      const lines = [`${paint(v, m.name, "bold")}  ${[m.version, m.by && `read by ${m.by}`, stale && (m.at ? `last read ${ago(m.at, now)} ago` : "never read")].filter(Boolean).join(" · ")}`];
+      if (m.error) lines.push(`  ${paint(v, m.error, "red")}`);
+      const load = [
+        m.cpu && `CPU ${m.cpu.percent}%`,
+        m.memory && `memory ${gb(m.memory.used)} of ${gb(m.memory.total)}`,
+        ...(m.gpus ?? []).map((g) => `${g.name}${g.percent === undefined ? "" : ` ${g.percent}%`}${g.memory ? `, ${gb(g.memory.used)} of ${gb(g.memory.total)}` : ""}`),
+        ...(m.disks ?? []).map((d) => `${d.name} ${gb(d.free)} free`),
+      ].filter(Boolean);
+      if (load.length) lines.push(`  ${load.join(" · ")}`);
+      for (const r of m.reports ?? []) {
+        if (r.error) lines.push(`  ${r.name}: ${paint(v, r.error, "red")}`);
+        if (r.state === "paused" || r.note) lines.push(`  ${r.name}: ${[r.state === "paused" && "paused", r.note].filter(Boolean).join(", ")}`);
+      }
+      const { working, waiting, ended } = machineJobs(m);
+      for (const j of [...working, ...waiting, ...ended.slice(0, 5)]) {
+        const tone = j.state === "working" ? "green" : j.state === "failed" ? "red" : "dim";
+        const at = j.endedAt ?? j.startedAt ?? j.queuedAt;
+        lines.push(`  ${paint(v, j.state.padEnd(8), tone)} ${[j.title, j.progress !== undefined && j.state === "working" && `${Math.round(j.progress * 100)}%`, j.with, j.who, at && ago(at, now), j.why, j.note].filter(Boolean).join(" · ")}`);
+      }
+      return lines.join("\n");
+    })
+    .join("\n\n");
 }

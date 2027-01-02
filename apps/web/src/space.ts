@@ -10,10 +10,11 @@
  */
 import { mergeLogs, parseEventLines, stampFor } from "../../../src/core/log.js";
 import { joinExchanges, type SharedExchanges } from "../../../src/core/exchanges.js";
+import { joinMachines } from "../../../src/core/machines.js";
 import { closedSince, dayStart, pastCards, type PastCards, type PastQuery } from "../../../src/core/past.js";
 import { cardFiles, fold, type State } from "../../../src/core/state.js";
 import { deployViews } from "../../../src/core/deployViews.js";
-import type { Card, Listener, PwEvent, Run, Snapshot } from "../../../src/core/types.js";
+import type { Card, Listener, PwEvent, Run, SharedMachines, Snapshot } from "../../../src/core/types.js";
 import { keysOf, open, seal, sealedName, type Keys, type RelayConfig } from "./seal";
 
 /** Small enough to open just to learn its path: device and listener files are far smaller. */
@@ -212,7 +213,7 @@ export class Space {
 
   /** Whether a path is one this phone reads. */
   private wanted(rel: string): boolean {
-    return /^(events\/[a-z0-9][a-z0-9-]*\.jsonl|devices\/[a-z0-9][a-z0-9-]*\.json|runs\/[a-z0-9][a-z0-9-]*\.json|exchanges\/[a-z0-9][a-z0-9-]*\.json|listeners\/[a-z0-9][a-z0-9-]*\.json)$/.test(rel);
+    return /^(events\/[a-z0-9][a-z0-9-]*\.jsonl|devices\/[a-z0-9][a-z0-9-]*\.json|runs\/[a-z0-9][a-z0-9-]*\.json|exchanges\/[a-z0-9][a-z0-9-]*\.json|machines\/[a-z0-9][a-z0-9-]*\.json|listeners\/[a-z0-9][a-z0-9-]*\.json)$/.test(rel);
   }
 
   private async read(name: string): Promise<void> {
@@ -231,7 +232,7 @@ export class Space {
 
   /** Names for the files of every machine known now, so their logs are read without probing. */
   private async expect(): Promise<void> {
-    for (const d of this.devices()) for (const rel of [`events/${d}.jsonl`, `runs/${d}.json`, `exchanges/${d}.json`, `devices/${d}.json`]) await this.name(rel);
+    for (const d of this.devices()) for (const rel of [`events/${d}.jsonl`, `runs/${d}.json`, `exchanges/${d}.json`, `machines/${d}.json`, `devices/${d}.json`]) await this.name(rel);
   }
 
   private async readAll(names: string[]): Promise<void> {
@@ -485,6 +486,13 @@ export class Space {
       const s = this.json<SharedExchanges>(`exchanges/${d}.json`);
       return s ? [{ ...s, device: d }] : [];
     });
+    const machines = joinMachines(
+      this.devices().flatMap((d) => {
+        const s = this.json<SharedMachines>(`machines/${d}.json`);
+        return s ? [{ ...s, device: d }] : [];
+      }),
+      now,
+    );
     const listeners: Listener[] = [];
     for (const rel of this.text.keys()) {
       if (!rel.startsWith("listeners/")) continue;
@@ -501,6 +509,7 @@ export class Space {
       exchanges: joinExchanges([], shared, state.readExchanges, state.replies, now),
       listeners,
       devices: { me: this.device, others: this.devices().filter((d) => d !== this.device && this.text.has(`events/${d}.jsonl`)) },
+      machines: machines.length ? machines : undefined,
     };
   }
 

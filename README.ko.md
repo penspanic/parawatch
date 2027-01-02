@@ -143,6 +143,7 @@ parawatch init -f AGENTS.md -p game     # 또는 CLAUDE.md
 | [Observed agents](docs/observed-agents.md) | 읽는 로그, run 상태, 런타임 추가 |
 | [More than one machine](docs/sync.md) | 동기화 폴더로 여러 기기에서 카드와 답 주고받기 |
 | [The relay](docs/relay.md) | 공유 폴더를 종단 간 암호화해 나르는 내 서버 |
+| [Machines](docs/machines.md) | 컴퓨터마다 얼마나 바쁜지, 무엇이 돌고 무엇이 왜 기다리는지 |
 | [The shared folder](docs/protocol.md) | 기기끼리 주고받는 파일, 클라이언트를 만드는 사람용 |
 | [Storage](docs/storage.md) | 모든 것이 저장되는 곳, 알림 |
 | [Installing, updating, removing](docs/install.md) | 세 구성 요소 자세히, 업데이트, `parawatch doctor`, 제거 |

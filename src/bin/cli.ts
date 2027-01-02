@@ -45,14 +45,14 @@ import { LANGS, langOf } from "../core/lang.js";
 import { recordPrompt, type PromptHookInput } from "../core/prompts.js";
 import { callingSubagent } from "../adapters/claudeCode.js";
 import { digest, digestText, localDate } from "../core/digest.js";
-import { everywhere, readConfig, readEvents, sharedDir, whenUnlocked, writeConfig } from "../core/store.js";
+import { deviceName, everywhere, readConfig, readEvents, sharedDir, whenUnlocked, writeConfig } from "../core/store.js";
 import { followEvents } from "../core/follow.js";
 import { adapterNames, namedPaths, namedRoots, setRoot, setupSync, syncAdapter, syncStatus, touchDevice } from "../core/sync.js";
 import { syncText } from "../core/format.js";
 import { RelayClient, RelayMirror, joinCode, newKey, readJoinCode, relayConfig, takeMirrorLock, type RelayConfig } from "../core/relay.js";
 import { createRelayServer } from "../relay/server.js";
 import { collectRuns, shareRunsDue } from "../core/runs.js";
-import { askRows, cardDetail, cardLine, cardRows, deployRows, inboxLines, inboxRows, issueRows, newsRows, prRows, runsTree, view } from "../core/format.js";
+import { askRows, machinesText, cardDetail, cardLine, cardRows, deployRows, inboxLines, inboxRows, issueRows, newsRows, prRows, runsTree, view } from "../core/format.js";
 import { chatCheck, hookContext, newsText, notify, removeInstructions, writeInstructions } from "../core/integrate.js";
 import { guideText, guideTopics, installSkill, skillSource, skillTargets, uninstallSkill } from "../core/skill.js";
 import { recordClient, runningDesktop, versionSkew } from "../core/clients.js";
@@ -62,6 +62,8 @@ import { packageVersion } from "../core/version.js";
 import { cardContextLine, inAppUrl, resolveGoto } from "../core/desktop.js";
 import { snapshot } from "../core/snapshot.js";
 import { mediaHints } from "../core/media.js";
+import { MachineWatch, addMachine, doAction, machineConfigs, machineViews, removeMachine, setAction, setReport } from "../core/ownMachines.js";
+import { machineStale } from "../core/machines.js";
 import { watchCommand } from "../core/watch.js";
 import { CODEX_APP } from "../core/codexWake.js";
 import { readAppUpdateStatus, requestAppUpdate, waitForAppUpdate } from "../core/appUpdate.js";
@@ -1000,6 +1002,71 @@ sync
     }
     const d = setRoot(name, folder, VERSION, { notSynced: o.notSynced });
     process.stdout.write(list(d.roots ?? {}, d.paths ?? {}));
+  });
+
+// ------------------------------------------------------------------ the machines work runs on
+
+const machine = program.command("machine").description("the machines work runs on: how busy each is, what runs there and what waits");
+
+machine
+  .command("list", { isDefault: true })
+  .description("every machine with its load and its jobs")
+  .option("--now", "read the ones this machine reads again first")
+  .option("--json", "JSON output")
+  .action(async (o) => {
+    // while the app runs, it keeps the numbers fresh
+    const me = deviceName();
+    const mine = new Set([me, ...Object.keys(machineConfigs())]);
+    const old = () => [...mine].some((n) => !machineViews()?.some((m) => m.name === n && !machineStale(m)));
+    if (o.now || old()) await new MachineWatch().read({ force: true });
+    const machines = machineViews() ?? [];
+    if (o.json) print({ v: SCHEMA_VERSION, machines });
+    else process.stdout.write(machinesText(machines, view({}).color) + "\n");
+  });
+
+machine
+  .command("add <name>")
+  .description("read another machine over SSH, with nothing to install there (macOS, Linux, Windows)")
+  .requiredOption("--ssh <host>", "the host as ssh takes it; its user, port and key belong in ~/.ssh/config")
+  .action(async (name: string, o: { ssh: string }) => {
+    await addMachine(name, o.ssh);
+    await new MachineWatch().read({ force: true, only: name });
+    process.stdout.write(machinesText((machineViews() ?? []).filter((m) => m.name === name), view({}).color) + "\n");
+  });
+
+machine.command("remove <name>").description("stop reading a machine and forget its reports and actions").action((name: string) => removeMachine(name));
+
+machine
+  .command("report <name> <title> [command]")
+  .description("a command that prints the machine's jobs as JSON (parawatch guide machines), asked once a minute")
+  .option("--here", "run it on this machine, about that one, instead of on the machine itself")
+  .option("--every <seconds>", "seconds between two readings (60), for a command that takes long or asks a service", int)
+  .option("--remove", "stop asking")
+  .action(async (name: string, title: string, command: string | undefined, o: { here?: boolean; every?: number; remove?: boolean }) => {
+    if (!command && !o.remove) throw new UserError("Say the command that prints the report, as one quoted argument");
+    if (o.every !== undefined && o.every < 10) throw new UserError("--every takes 10 seconds or more");
+    const n = await setReport(name, title, o.remove ? undefined : { run: command!, here: o.here, every: o.every });
+    await new MachineWatch().read({ force: true, only: name });
+    process.stdout.write(o.remove ? `${name}: no longer asks "${title}"\n` : `${name}: "${title}" answered with ${n} job${n === 1 ? "" : "s"}\n`);
+  });
+
+machine
+  .command("action <name> <label> [command]")
+  .description("a button for the machine, in the app on this machine only")
+  .option("--here", "run it on this machine, about that one, instead of on the machine itself")
+  .option("--remove", "take the button away")
+  .action((name: string, label: string, command: string | undefined, o: { here?: boolean; remove?: boolean }) => {
+    if (!command && !o.remove) throw new UserError("Say the command the button runs, as one quoted argument");
+    setAction(name, label, o.remove ? undefined : { run: command!, here: o.here });
+  });
+
+machine
+  .command("do <name> <label>")
+  .description("do what the button says")
+  .action(async (name: string, label: string) => {
+    const said = await doAction(name, label);
+    if (said) process.stdout.write(said + "\n");
+    await new MachineWatch().read({ force: true, only: name });
   });
 
 // ------------------------------------------------------------------ the relay

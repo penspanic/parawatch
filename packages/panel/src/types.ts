@@ -4,7 +4,7 @@ import type { ChatState } from "../../../src/core/chatTypes.js";
 import type { PastCards, PastQuery } from "../../../src/core/past.js";
 
 export type { ChatItem, ChatSettings, ChatState, ChatView } from "../../../src/core/chatTypes.js";
-export type { Answer, Card, CardKind, CardRound, Comment, DeployView, Exchange, InboxThread, IssueView, Listener, NewsItem, PrView, Project, Run, RunState, Snapshot } from "../../../src/core/types.js";
+export type { Answer, Card, CardKind, CardRound, Comment, DeployView, Exchange, InboxThread, IssueView, Listener, Machine, MachineJob, MachineReport, NewsItem, PrView, Project, Run, RunState, Snapshot } from "../../../src/core/types.js";
 
 export type { PastCards, PastQuery } from "../../../src/core/past.js";
 
@@ -36,6 +36,8 @@ export interface Backend {
   dismiss(card: string): Promise<void>;
   /** Make a session the project's lead: it is handed what no session got, and gets such things from then on. */
   lead?(project: string, session: string): Promise<void>;
+  /** Do what a machine's button says; resolves to what the command printed. Hosts without it show no buttons. */
+  machineDo?(machine: string, label: string): Promise<string>;
   /** Hide a run until it does something new. */
   hideRun(id: string): Promise<void>;
   /** Set an issue assigned to the human aside until someone else comments, or bring it back. Hosts without it show no button. */

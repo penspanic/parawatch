@@ -413,6 +413,79 @@ export interface Snapshot {
   listeners?: Listener[];
   /** this machine and the others, when the log is shared */
   devices?: { me: string; others: string[] };
+  /** the machines work runs on, and what runs on each; absent where nothing reads them */
+  machines?: Machine[];
+}
+
+/** A computer work runs on: one that shares its log, or one reached from it over SSH. */
+export interface Machine {
+  name: string;
+  /** when its numbers were last read; absent when they never were */
+  at?: string;
+  /** the machine that reads this one over SSH, when it does not write for itself */
+  by?: string;
+  /** why the last reading failed, and since when; the numbers are the ones read before that */
+  error?: string;
+  errorAt?: string;
+  os?: "macos" | "linux" | "windows";
+  /** the system as it names itself, e.g. "Ubuntu 24.04.1 LTS" */
+  version?: string;
+  cpu?: { percent: number; cores?: number; name?: string };
+  /** bytes */
+  memory?: { used: number; total: number };
+  /** bytes */
+  disks?: { name: string; free: number; total: number }[];
+  gpus?: { name: string; percent?: number; memory?: { used: number; total: number }; celsius?: number }[];
+  /** what its queues, runners and job scripts say, one per command set up for it */
+  reports?: MachineReport[];
+  /** what can be done to it from here; the commands themselves never leave the machine they are set up on */
+  actions?: string[];
+}
+
+/** What one command said about the work on a machine (docs/machines.md). */
+export interface MachineReport {
+  name: string;
+  /** when the command last answered; absent when it never did */
+  at?: string;
+  error?: string;
+  errorAt?: string;
+  /** "paused": it takes no new work now */
+  state?: "on" | "paused";
+  /** why it is paused, or how it is going */
+  note?: string;
+  url?: string;
+  jobs: MachineJob[];
+}
+
+export type MachineJobState = "working" | "waiting" | "done" | "failed" | "stopped";
+
+export interface MachineJob {
+  title: string;
+  state: MachineJobState;
+  id?: string;
+  /** who asked for it: a name, or the id of an agent session */
+  who?: string;
+  /** what does it: Blender, Unity, a runner's name */
+  with?: string;
+  /** what a waiting job waits for, or why one failed */
+  why?: string;
+  note?: string;
+  /** 0 to 1 */
+  progress?: number;
+  queuedAt?: string;
+  startedAt?: string;
+  endedAt?: string;
+  /** when it should be done */
+  eta?: string;
+  url?: string;
+}
+
+/** `machines/<device>.json` in the shared folder: the machines this one reads, itself among them. */
+export interface SharedMachines {
+  v: 1;
+  device: string;
+  at: string;
+  machines: Machine[];
 }
 
 /** What the human wrote to a session from parawatch, about something it said before. */

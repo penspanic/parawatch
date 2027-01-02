@@ -40,6 +40,7 @@ parawatch goto api#88            # open the session that owns a pull request
 parawatch lead game 811a9612     # make a session the project's lead; it is handed what no session got
 parawatch hand c12 811a9612      # give a card (or a pull request: api#88) to another session
 parawatch digest                 # what each session did today (--date, --json)
+parawatch machine                # every machine: how busy it is, what runs there, what waits and why (docs/machines.md)
 parawatch app update             # the running desktop app checks, downloads and restarts into a new version; ends when it runs
 ```
 
