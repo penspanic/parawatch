@@ -100,10 +100,12 @@ export function phoneBackend(space: Space, openUrl: (url: string) => void, notic
       for (const id of ids) if (!known.has(id)) await space.append({ type: "exchange.read", exchange: id });
     },
 
-    async goto(target: string) {
+    async goto(target: string, about?: string) {
       const c = space.state().cards.get(target);
       const r = runOf(c?.session ?? target);
       if (r?.remote) {
+        // started before the page changes, while this still counts as the press
+        if (about) await Promise.race([navigator.clipboard?.writeText(about).catch(() => undefined), new Promise((done) => setTimeout(done, 300))]);
         openUrl(r.remote);
         return "Opened in Claude";
       }

@@ -1667,6 +1667,24 @@ describe("machines", () => {
     expect(part("gone").textContent).toContain("timed out");
   });
 
+  it("name the session behind a job and go to it with a line about the job", async () => {
+    const jobs = [
+      { title: "Trailer", state: "working" as const, who: "cut-session", with: "Blender", progress: 0.5 },
+      { title: "Tests", state: "failed" as const, session: { id: "ended-session", name: "Login fix" }, who: "0b1f6e0e-1111-4222-8333-444455556666", why: "3 failed", url: "https://ci.test/7" },
+      { title: "Stills", state: "waiting" as const, who: "Ana" },
+    ];
+    backend.goto = vi.fn(async () => "Opened");
+    mount(snapshot({ machines: [{ name: "pc", at: ago(0), reports: [{ name: "Queue", at: ago(0), jobs }] }], runs: [run({ id: "cut-session", title: "Trailer cut" })], devices: { me: "mac", others: [] } }));
+    nav("pc").click();
+    const names = [...part("pc").querySelectorAll<HTMLElement>(".pw-jobby")];
+    expect(names.map((b) => b.textContent)).toEqual(["Trailer cut", "Login fix"]);
+    expect(part("pc").textContent).toContain("Ana");
+    names[1]!.click();
+    await tick();
+    expect(backend.goto).toHaveBeenCalledWith("ended-session", 'About the job "Tests" on pc (failed; 3 failed; https://ci.test/7): ');
+    expect(notices[0]).toContain("Opened Login fix");
+  });
+
   it("run a button on its second press only", async () => {
     backend.machineDo = vi.fn(async () => "queue stopped");
     mount(s());

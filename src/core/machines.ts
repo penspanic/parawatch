@@ -42,7 +42,8 @@ export function joinMachines(files: SharedMachines[], now = Date.now()): Machine
     for (const { m } of list)
       for (const r of m.reports ?? []) {
         const had = reports.get(r.name);
-        if (!had || time(r.at) > time(had.at)) reports.set(r.name, r);
+        if (!had) reports.set(r.name, r);
+        else reports.set(r.name, time(r.at) > time(had.at) ? withKnownSessions(r, had) : withKnownSessions(had, r));
       }
     const last = Math.max(time(best.m.at), ...[...reports.values()].map((r) => time(r.at)), ...list.map((x) => time(x.m.errorAt)));
     if (now - last > MACHINE_GONE_MS) continue;
@@ -56,6 +57,19 @@ export function joinMachines(files: SharedMachines[], now = Date.now()): Machine
     });
   }
   return out.sort((a, b) => a.name.localeCompare(b.name));
+}
+
+/** The sessions `r` does not name, from an earlier reading of the same report or another machine's. */
+export function withKnownSessions(r: MachineReport, other: MachineReport | undefined): MachineReport {
+  const known = new Map((other?.jobs ?? []).flatMap((j) => (j.id && j.session ? [[j.id, j.session] as const] : [])));
+  if (!known.size || r.jobs.every((j) => j.session || !j.id || !known.has(j.id))) return r;
+  return { ...r, jobs: r.jobs.map((j) => (j.session || !j.id || !known.has(j.id) ? j : { ...j, session: known.get(j.id) })) };
+}
+
+/** A line to paste into a session so it knows which job the human means, and how it stands. */
+export function jobContextLine(j: MachineJob, machine: string): string {
+  const facts = [j.state, j.with && `with ${j.with}`, j.progress !== undefined && j.state === "working" && `${Math.round(j.progress * 100)}%`, j.why, j.note, j.url].filter(Boolean).join("; ");
+  return `About the job "${j.title}" on ${machine} (${facts}): `;
 }
 
 /** The jobs of a machine in the order they matter: at work, in line (the first in first), then ended, the last first. */
@@ -114,6 +128,9 @@ export function parseReport(out: string): Omit<MachineReport, "name" | "at"> {
       state,
       id: text(o.id, 100),
       who: text(o.who, 100),
+      pr: text(o.pr),
+      repo: text(o.repo, 200),
+      branch: text(o.branch, 250),
       with: text(o.with, 100),
       why: text(o.why),
       note: text(o.note),

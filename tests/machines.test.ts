@@ -4,10 +4,11 @@ import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { machinesText } from "../src/core/format.js";
 import { PS_PROBE, parseProbe, run, SH_PROBE, SSH_HOST } from "../src/core/machineProbe.js";
-import { agentsOn, joinMachines, machineJobs, parseReport } from "../src/core/machines.js";
+import { agentsOn, jobContextLine, joinMachines, machineJobs, parseReport } from "../src/core/machines.js";
+import { sessionFinder } from "../src/core/jobSessions.js";
 import { doAction, MachineWatch, machineConfigs, machineViews, removeMachine, setAction, setReport } from "../src/core/ownMachines.js";
 import { readConfig, writeConfig } from "../src/core/store.js";
-import type { Machine, Run, SharedMachines } from "../src/core/types.js";
+import type { Machine, MachineJob, PrLink, Run, SharedMachines } from "../src/core/types.js";
 
 const NOW = Date.parse("2026-12-30T10:00:00Z");
 const at = (min: number) => new Date(NOW - min * 60_000).toISOString();
@@ -68,6 +69,49 @@ describe("one machine seen from several", () => {
     const runs = [run("here", {}), run("there", { device: "winpc" }), run("sub", { parent: "here" }), run("idle", { state: "idle" })];
     expect(agentsOn(runs, "mac", "mac").map((r) => r.id)).toEqual(["here"]);
     expect(agentsOn(runs, "winpc", "mac").map((r) => r.id)).toEqual(["there"]);
+  });
+});
+
+describe("the session behind a job", () => {
+  const ID = "0a1b2c3d-0000-4000-8000-000000000001";
+  const run = (id: string, o: Partial<Run> = {}): Run => ({ id, runtime: "claude-code", kind: "session", title: id, state: "working", device: "pc", ...o });
+  const job = (o: Partial<MachineJob>): MachineJob => ({ title: "tests", state: "working", ...o });
+  const state = {
+    prLinks: new Map([["github.com/acme/game#88", { session: "lead" } as PrLink]]),
+    claims: [{ session: ID, title: "Trailer", at: at(0) }] as never[],
+  };
+  const runs = [
+    run("lead", { name: "Lead" }),
+    run("old", { pushed: [{ branch: "fix", at: at(50) }] }),
+    run("new", { name: "New", pushed: [{ branch: "main", at: at(1) }, { branch: "fix", at: at(9) }] }),
+    run("other", { pushed: [{ branch: "fix", repo: "github.com/acme/site", at: at(2) }] }),
+    run("sub", { kind: "subagent", parent: "lead", pushed: [{ branch: "art", repo: "github.com/acme/game", at: at(3) }] }),
+  ];
+  const find = sessionFinder(state, runs);
+  it("is the one it names, else its pull request's, else who pushed the branch last", () => {
+    expect(find(job({ who: ID }))).toEqual({ id: ID, name: "Trailer" });
+    expect(find(job({ who: "new", pr: "acme/game#88" }))?.id).toBe("new");
+    expect(find(job({ pr: "https://github.com/acme/game/pull/88", branch: "fix" }))).toEqual({ id: "lead", name: "Lead" });
+    expect(find(job({ pr: "acme/game#89", repo: "acme/game", branch: "fix" }))).toEqual({ id: "new", name: "New" });
+    expect(find(job({ repo: "acme/site", branch: "fix" }))?.id).toBe("other");
+  });
+  it("is found by a push from before what its run shows", () => {
+    expect(sessionFinder(state, runs, [{ branch: "calc", at: at(600), session: "lead" }])(job({ repo: "acme/game", branch: "calc" }))?.name).toBe("Lead");
+  });
+  it("counts a subagent's push as its session's", () => {
+    expect(find(job({ repo: "acme/game", branch: "art" }))?.id).toBe("lead");
+  });
+  it("is left out when nothing says", () => {
+    for (const o of [{}, { who: "Ana" }, { repo: "acme/game", branch: "main" }, { repo: "acme/game", branch: "nobody" }, { pr: "acme/game#89" }]) expect(find(job(o))).toBeUndefined();
+  });
+  it("stays known when a later reading, or another machine's, does not say", () => {
+    const q = (min: number, session?: MachineJob["session"]): Machine => ({ name: "pc", at: at(min), reports: [{ name: "q", at: at(min), jobs: [job({ id: "1", session }), job({ id: "2" })] }] });
+    const who = { id: "lead", name: "Lead" };
+    for (const files of [[file("mac", q(1, who)), file("pc", q(0))], [file("mac", q(0)), file("pc", q(1, who))]])
+      expect(joinMachines(files, NOW)[0]!.reports![0]!.jobs.map((j) => j.session)).toEqual([who, undefined]);
+  });
+  it("is told which job is meant", () => {
+    expect(jobContextLine(job({ state: "failed", with: "unity-1", why: "out of memory", url: "https://x.test/1" }), "pc")).toBe('About the job "tests" on pc (failed; with unity-1; out of memory; https://x.test/1): ');
   });
 });
 

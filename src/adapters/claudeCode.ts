@@ -2,9 +2,10 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { heldOpen } from "../core/openFiles.js";
-import type { Run, RunState } from "../core/types.js";
+import type { PushedBranch, Run, RunState } from "../core/types.js";
 import { FileMemo, isObj, logActivity, oneLine, readHeadLines, readTailLines, str } from "./jsonl.js";
 import type { Adapter, ScanOptions } from "./index.js";
+import { addPushed, branchesSent, commandsIn, isProgram, sendsBranch } from "./pushes.js";
 
 const HEAD_BYTES = 96 * 1024;
 const TAIL_BYTES = 384 * 1024;
@@ -173,9 +174,10 @@ function unquote(s: string): string {
 
 /**
  * What a log shows about where the work happens and what it produced: folders of edited files and
- * of `cd`/`git -C` targets (absolute paths only), and pull requests opened with `gh pr create`.
+ * of `cd`/`git -C` targets (absolute paths only), pull requests opened with `gh pr create`, and
+ * branches pushed.
  */
-export function scanWork(recs: unknown[]): { touched: string[]; createdPrs: string[] } {
+export function scanWork(recs: unknown[]): { touched: string[]; createdPrs: string[]; pushed: PushedBranch[] } {
   const touched: string[] = [];
   const add = (dir: string) => {
     if (!path.isAbsolute(dir)) return;
@@ -185,6 +187,8 @@ export function scanWork(recs: unknown[]): { touched: string[]; createdPrs: stri
   };
   const prCalls = new Set<string>();
   const prs: string[] = [];
+  const sent = new Map<string, string>();
+  let pushed: PushedBranch[] = [];
   for (const r of recs) {
     if (!isObj(r) || !isConversation(r)) continue;
     for (const b of blocks(r)) {
@@ -197,35 +201,30 @@ export function scanWork(recs: unknown[]): { touched: string[]; createdPrs: stri
           const cmd = str(inp.command) ?? "";
           for (const m of cmd.matchAll(DIR_IN_COMMAND)) add(unquote(m[1]!));
           if (runsGhPrCreate(cmd) && b.id) prCalls.add(b.id);
+          if (sendsBranch(cmd)) {
+            if (b.id) sent.set(b.id, cmd);
+            pushed = addPushed(pushed, branchesSent(cmd, "", str(r.timestamp)));
+          }
         }
-      } else if (b.type === "tool_result" && b.tool_use_id && prCalls.has(b.tool_use_id)) {
-        const url = createdPrUrl(resultText(b));
-        if (url && !prs.includes(url)) prs.push(url);
+      } else if (b.type === "tool_result" && b.tool_use_id) {
+        if (prCalls.has(b.tool_use_id)) {
+          const url = createdPrUrl(resultText(b));
+          if (url && !prs.includes(url)) prs.push(url);
+        }
+        const cmd = sent.get(b.tool_use_id);
+        if (cmd) pushed = addPushed(pushed, branchesSent(cmd, resultText(b), str(r.timestamp)));
       }
     }
   }
-  return { touched: touched.slice(-50), createdPrs: prs };
+  return { touched: touched.slice(-50), createdPrs: prs, pushed };
 }
-
-/** Shell words that may come before the command itself. */
-const PREFIX_WORD = /^(?:[A-Za-z_][A-Za-z0-9_]*=\S*|env|command|time|noglob|exec|then|do|else|!)$/;
 
 /**
  * Whether a shell command runs `gh pr create`, as opposed to mentioning the words: a search for
  * them, a quoted message, a heredoc. Each command of a list or pipeline is looked at on its own.
  */
 export function runsGhPrCreate(cmd: string): boolean {
-  if (!/\bpr\s+create\b/.test(cmd)) return false;
-  const bare = cmd
-    .replace(/<<-?\s*(['"]?)(\w+)\1[^\n]*\n[\s\S]*?\n\s*\2\s*(?=\n|$)/g, "") // heredoc bodies
-    .replace(/'[^']*'/g, "''")
-    .replace(/"(?:[^"\\]|\\.)*"/g, '""');
-  for (const seg of bare.split(/&&|\|\||[;|\n&]|\$\(|`|[()]/)) {
-    const words = seg.trim().split(/\s+/).filter(Boolean);
-    while (words.length && PREFIX_WORD.test(words[0]!)) words.shift();
-    if (/(^|[\\/])gh(\.exe)?$/.test(words[0] ?? "") && words[1] === "pr" && words[2] === "create") return true;
-  }
-  return false;
+  return /\bpr\s+create\b/.test(cmd) && commandsIn(cmd).some((w) => isProgram(w[0], "gh") && w[1] === "pr" && w[2] === "create");
 }
 
 /** The URL `gh pr create` prints when it opens a PR: a line of its own, the last one. */
@@ -497,6 +496,7 @@ function readSession(file: string, st: fs.Stats, now: number, waiting: Waiting[]
       recap: tail.recap,
       touched: work.touched.length ? [...work.touched] : undefined,
       createdPrs: work.createdPrs.length ? [...work.createdPrs] : undefined,
+      pushed: work.pushed.length ? [...work.pushed] : undefined,
       title: tail.title || (head.prompt ? oneLine(head.prompt, 60) : base.title),
       name: tail.title || undefined,
       cwd: tail.cwd || head.cwd,
@@ -530,6 +530,7 @@ function readSubagent(file: string, st: fs.Stats, now: number, waiting: Waiting[
       ...base,
       touched: work.touched.length ? [...work.touched] : undefined,
       createdPrs: work.createdPrs.length ? [...work.createdPrs] : undefined,
+      pushed: work.pushed.length ? [...work.pushed] : undefined,
       title: str(meta.description) || (head.prompt ? oneLine(head.prompt, 60) : base.title),
       ...claudeSettings(tail),
       model: tail.model ?? str(meta.model),

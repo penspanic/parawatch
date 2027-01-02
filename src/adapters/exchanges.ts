@@ -11,8 +11,9 @@ import path from "node:path";
 import { blocks, claudeProjectsDir, fromHuman, isInterrupt, scanWork } from "./claudeCode.js";
 import { codexSessionsDir, dayDirs, promptBlock } from "./codex.js";
 import { isObj, readHeadLines, str } from "./jsonl.js";
+import { addPushed } from "./pushes.js";
 import { LANGS, words } from "../core/lang.js";
-import type { Exchange, ExchangeReply } from "../core/types.js";
+import type { Exchange, ExchangeReply, PushedBranch } from "../core/types.js";
 
 /** An exchange as its log has it, before anything is known about its session. */
 export interface Talk extends Exchange {
@@ -27,6 +28,7 @@ export interface Talk extends Exchange {
 
 const SAID_CHARS = 4000;
 const ANSWER_CHARS = 20_000;
+const PUSHED_KEPT = 100;
 /** How far back a log is read the first time. */
 const FIRST_LOOK_BYTES = 64 * 1024 * 1024;
 /** Small, so the app the reading runs in stays quick to answer meanwhile. */
@@ -49,6 +51,8 @@ export function ownWords(text: string, pictures = false): string | undefined {
 export class Conversation {
   readonly talks: Talk[] = [];
   touched: string[] = [];
+  /** branches the session pushed or started a workflow on, the latest last */
+  pushed: PushedBranch[] = [];
   /** the message that ended the last turn: a long one is logged in several records */
   private lastEnd?: string;
   /** words written in parawatch that were put in, or that the session got before what is read of its log */
@@ -127,7 +131,9 @@ export function feedClaude(c: Conversation, rec: unknown): void {
   if (str(rec.cwd)) c.cwd = str(rec.cwd);
   if (rec.type === "assistant") {
     const m = isObj(rec.message) ? rec.message : {};
-    c.edited(scanWork([rec]).touched);
+    const work = scanWork([rec]);
+    c.edited(work.touched);
+    if (work.pushed.length) c.pushed = addPushed(c.pushed, work.pushed, PUSHED_KEPT);
     if (m.stop_reason !== "end_turn" || str(m.model)?.startsWith("<")) return;
     const text = textOf(blocks(rec));
     if (text) c.end(text, at, str(m.id));
@@ -224,6 +230,11 @@ export class ExchangeLog {
         const same = `${t.at} ${t.said}`;
         return !seen.has(same) && !!seen.add(same);
       });
+  }
+
+  /** The branches each session pushed, as far back as its log was read. */
+  pushes(): (PushedBranch & { session: string })[] {
+    return [...this.files.values()].flatMap((f) => f.talk?.pushed.map((p) => ({ ...p, session: f.talk!.session })) ?? []);
   }
 
   private async readAll(now: number, replies: Map<string, ExchangeReply[]>): Promise<void> {

@@ -30,8 +30,11 @@ export interface Backend {
   /** Look closed cards up, as far back as they go. Hosts without it show only today's. */
   past?(q: PastQuery): Promise<PastCards>;
   answer(card: string, reply: Reply): Promise<void>;
-  /** Open the agent session behind a card (or a session id); resolves to what happened. */
-  goto(target: string): Promise<string>;
+  /**
+   * Open the agent session behind a card (or a session id); resolves to what happened. `about` is
+   * put on the clipboard for the human to paste there.
+   */
+  goto(target: string, about?: string): Promise<string>;
   /** Close a card without answering it; the agent that asked is told. */
   dismiss(card: string): Promise<void>;
   /** Make a session the project's lead: it is handed what no session got, and gets such things from then on. */

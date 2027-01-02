@@ -351,13 +351,13 @@ const fakeMachines: Snapshot["machines"] = [
         at: at(0),
         state: "on",
         jobs: [
-          { id: "q7", title: "Trailer, shots 4 to 9", state: "working", with: "Blender", who: "Trailer cut", progress: 0.62, startedAt: at(47), eta: at(-29), note: "frame 372 of 600" },
-          { id: "q8", title: "Loading screen stills", state: "waiting", with: "Blender", who: "Art lead", queuedAt: at(22), why: "Waits for the graphics card: Trailer, shots 4 to 9 has it" },
+          { id: "q7", title: "Trailer, shots 4 to 9", state: "working", with: "Blender", session: { id: "5b0c1d2e-0000-4000-8000-000000000001", name: "Trailer cut" }, progress: 0.62, startedAt: at(47), eta: at(-29), note: "frame 372 of 600" },
+          { id: "q8", title: "Loading screen stills", state: "waiting", with: "Blender", session: { id: "5b0c1d2e-0000-4000-8000-000000000002", name: "Art lead" }, queuedAt: at(22), why: "Waits for the graphics card: Trailer, shots 4 to 9 has it" },
           { id: "q9", title: "Website turntable", state: "waiting", with: "Blender", who: "Website", queuedAt: at(9), why: "Second in line" },
-          { id: "q6", title: "Key art at 4K", state: "done", with: "Blender", who: "Art lead", startedAt: at(96), endedAt: at(49) },
-          { id: "q5", title: "Trailer, shots 1 to 3", state: "failed", with: "Blender", who: "Trailer cut", startedAt: at(150), endedAt: at(131), why: "Out of graphics memory at frame 88" },
-          { id: "q4", title: "Trailer draft", state: "done", with: "Blender", who: "Trailer cut", startedAt: at(260), endedAt: at(205) },
-          { id: "q3", title: "Logo sting", state: "stopped", with: "Blender", who: "Trailer cut", startedAt: at(300), endedAt: at(290) },
+          { id: "q6", title: "Key art at 4K", state: "done", with: "Blender", session: { id: "5b0c1d2e-0000-4000-8000-000000000002", name: "Art lead" }, startedAt: at(96), endedAt: at(49) },
+          { id: "q5", title: "Trailer, shots 1 to 3", state: "failed", with: "Blender", session: { id: "5b0c1d2e-0000-4000-8000-000000000001", name: "Trailer cut" }, startedAt: at(150), endedAt: at(131), why: "Out of graphics memory at frame 88" },
+          { id: "q4", title: "Trailer draft", state: "done", with: "Blender", session: { id: "5b0c1d2e-0000-4000-8000-000000000001", name: "Trailer cut" }, startedAt: at(260), endedAt: at(205) },
+          { id: "q3", title: "Logo sting", state: "stopped", with: "Blender", session: { id: "5b0c1d2e-0000-4000-8000-000000000001", name: "Trailer cut" }, startedAt: at(300), endedAt: at(290) },
         ],
       },
       {
@@ -365,8 +365,8 @@ const fakeMachines: Snapshot["machines"] = [
         at: at(1),
         state: "on",
         jobs: [
-          { title: "game#431 EditMode tests", state: "working", with: "runner unity-1", startedAt: at(6), url: "https://github.com/acme/game/actions/runs/1" },
-          { title: "game#433 EditMode tests", state: "waiting", queuedAt: at(3), why: "Every runner with the label unity is busy" },
+          { title: "game#431 EditMode tests", state: "working", with: "runner unity-1", session: { id: "r1", name: "Login fix" }, startedAt: at(6), url: "https://github.com/acme/game/actions/runs/1" },
+          { title: "game#433 EditMode tests", state: "waiting", session: { id: "5b0c1d2e-0000-4000-8000-000000000003", name: "Level streaming: chunks load ahead of the player" }, queuedAt: at(3), why: "Every runner with the label unity is busy" },
         ],
       },
     ],
@@ -734,8 +734,8 @@ const backend: Backend = {
       c.answers.push({ seq: 99, at: new Date().toISOString(), by: "human", ...reply });
     }
   },
-  goto: async (t) => {
-    log(`goto ${t}`);
+  goto: async (t, about) => {
+    log(`goto ${t}${about ? ` with "${about}"` : ""}`);
     return "Opened";
   },
   dismiss: async (card) => {

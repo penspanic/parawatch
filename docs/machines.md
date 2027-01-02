@@ -63,10 +63,17 @@ It prints one JSON object:
 | `jobs[].state` | required: `working`, `waiting`, `done`, `failed` or `stopped` |
 | `jobs[].why` | what it waits for, or why it failed. The page is worth opening for this line, so fill it in |
 | `jobs[].who` | who asked for it: a name, or the id of an agent session, which then shows by its name |
+| `jobs[].pr`, `repo`, `branch` | what it works for: a pull request (its URL or `owner/repo#88`), a repository (`owner/repo`) and a branch. They lead to the session when `who` is not known |
 | `jobs[].with` | what does it: a program, a runner |
 | `jobs[].progress` | 0 to 1 |
 | `jobs[].queuedAt`, `startedAt`, `endedAt`, `eta` | ISO dates, or seconds since 1970 |
 | `jobs[].note`, `url`, `id` | more to say, a page to open, a name that stays the same between readings |
+
+### The session behind a job
+
+Each job shows the agent session that set it going. Press the name to open that session; a line about the job (what it is, how it stands, its link) is on the clipboard to paste there, so the agent knows which one you mean.
+
+A job script run by an agent can print the session's id as `who`: `CLAUDE_CODE_SESSION_ID` in Claude Code, `CODEX_THREAD_ID` in Codex. What only knows a branch, a CI runner for example, prints `pr`, or `repo` and `branch`. Parawatch then takes the session the pull request is linked to, else the Claude Code session that last pushed the branch or started a workflow on it. When neither says, the job shows without a session.
 
 Only the first 200 jobs are kept. Waiting jobs keep the order they are printed in. When the command fails, its error shows and the jobs stay as last read.
 
